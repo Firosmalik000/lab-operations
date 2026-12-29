@@ -24,6 +24,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { index as itemsIndex } from '@/routes/items';
 
 type Option = { id: number; name: string };
 type Unit = Option & { symbol: string };
@@ -243,7 +244,7 @@ export default function Items({
     return (
         <>
             <Head title="Master Item" />
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <PageHeading
                     title="Master Item"
                     actions={
@@ -261,7 +262,7 @@ export default function Items({
                 />
 
                 <Card>
-                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-[1fr_200px_180px_auto]">
+                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_200px_180px_auto]">
                         <form
                             className="relative"
                             onSubmit={(e) => {
@@ -346,7 +347,7 @@ export default function Items({
                                 variant="ghost"
                                 size="sm"
                                 className="h-9 px-2.5 text-muted-foreground"
-                                onClick={() => router.get('/master/items')}
+                                onClick={() => router.get(itemsIndex().url)}
                                 title="Reset filter"
                             >
                                 <RotateCcw className="size-4" />

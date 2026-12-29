@@ -53,17 +53,4 @@ class ReportController extends Controller
             fclose($handle);
         }, $type.'-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
-
-    /** @return array<int, int> */
-    private function laboratoryIds(Request $request): array
-    {
-        return $request->user()->hasRole('super-admin')
-            ? Laboratory::pluck('id')->map(fn ($id): int => (int) $id)->all()
-            : $request->user()->laboratoryIds();
-    }
-
-    private function safeCsv(string $value): string
-    {
-        return preg_match('/^[=+\-@]/', $value) === 1 ? "'{$value}" : $value;
-    }
 }

@@ -1,13 +1,5 @@
 import { router } from '@inertiajs/react';
-import {
-    Calendar,
-    Download,
-    FlaskConical,
-    ShieldAlert,
-    ShieldCheck,
-    Wrench,
-} from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Download, FlaskConical, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
@@ -153,7 +145,7 @@ export function MonthlyMatrixView({
                             <Button
                                 asChild
                                 size="sm"
-                                className="h-8 gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                                className="h-8 gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700"
                             >
                                 <a href={`${exportUrl}&format=xlsx`}>
                                     <Download className="size-3.5" />
@@ -265,7 +257,7 @@ export function MonthlyMatrixView({
                         <span className="text-muted-foreground">
                             Petugas / Analis:
                         </span>
-                        <span className="font-semibold text-foreground truncate">
+                        <span className="truncate font-semibold text-foreground">
                             {matrix.officer_name}
                         </span>
                     </div>
@@ -275,47 +267,72 @@ export function MonthlyMatrixView({
             {/* Document Header Template (Mirip Persis Format Dokumen Excel) */}
             <div className="rounded-xl border bg-card p-5 shadow-xs">
                 <div className="border-b pb-3 text-center">
-                    <h2 className="text-base font-bold tracking-wider uppercase text-foreground">
+                    <h2 className="text-base font-bold tracking-wider text-foreground uppercase">
                         {matrix.category_group === 'alat'
                             ? 'STOCK OPNAME ALAT & CONSUMABLE'
                             : 'STOCK OPNAME BAHAN KIMIA'}
                     </h2>
                 </div>
                 <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-12">
-                    <div className="lg:col-span-6 space-y-1.5">
+                    <div className="space-y-1.5 lg:col-span-6">
                         <div className="flex items-center">
-                            <span className="w-28 text-muted-foreground font-medium">Lokasi</span>
-                            <span className="font-semibold text-foreground">: {matrix.laboratory.name}</span>
+                            <span className="w-28 font-medium text-muted-foreground">
+                                Lokasi
+                            </span>
+                            <span className="font-semibold text-foreground">
+                                : {matrix.laboratory.name}
+                            </span>
                         </div>
                         <div className="flex items-center">
-                            <span className="w-28 text-muted-foreground font-medium">Tanggal S.O</span>
-                            <span className="font-semibold text-foreground">: {matrix.period.days_in_month} {matrix.period.month_name} {matrix.period.year}</span>
+                            <span className="w-28 font-medium text-muted-foreground">
+                                Tanggal S.O
+                            </span>
+                            <span className="font-semibold text-foreground">
+                                : {matrix.period.days_in_month}{' '}
+                                {matrix.period.month_name} {matrix.period.year}
+                            </span>
                         </div>
                     </div>
-                    <div className="lg:col-span-6 space-y-1.5">
+                    <div className="space-y-1.5 lg:col-span-6">
                         <div className="flex flex-wrap items-center justify-between sm:justify-start sm:gap-4">
                             <div className="flex items-center">
-                                <span className="w-28 text-muted-foreground font-medium">Nama Petugas</span>
-                                <span className="font-semibold text-foreground">: {matrix.officer_name}</span>
+                                <span className="w-28 font-medium text-muted-foreground">
+                                    Nama Petugas
+                                </span>
+                                <span className="font-semibold text-foreground">
+                                    : {matrix.officer_name}
+                                </span>
                             </div>
-                            <span className="text-muted-foreground text-[11px]">(Jabatan/Paraf: Analis)</span>
+                            <span className="text-[11px] text-muted-foreground">
+                                (Jabatan/Paraf: Analis)
+                            </span>
                         </div>
                         <div className="flex flex-wrap items-center justify-between sm:justify-start sm:gap-4">
                             <div className="flex items-center">
-                                <span className="w-28 text-muted-foreground font-medium">Disetujui Oleh</span>
-                                <span className="font-semibold text-foreground">: {matrix.approver?.name || 'Aisyatul Faizah'}</span>
+                                <span className="w-28 font-medium text-muted-foreground">
+                                    Disetujui Oleh
+                                </span>
+                                <span className="font-semibold text-foreground">
+                                    :{' '}
+                                    {matrix.approver?.name || 'Aisyatul Faizah'}
+                                </span>
                             </div>
-                            <span className="text-muted-foreground text-[11px]">(Jabatan/Paraf: {matrix.approver?.title || `Penyelia ${matrix.laboratory.name}`})</span>
+                            <span className="text-[11px] text-muted-foreground">
+                                (Jabatan/Paraf:{' '}
+                                {matrix.approver?.title ||
+                                    `Penyelia ${matrix.laboratory.name}`}
+                                )
+                            </span>
                         </div>
                     </div>
                 </div>
             </div>
 
             {/* Spreadsheet Matrix Table */}
-            <div className="overflow-hidden rounded-xl border border-slate-300 dark:border-slate-700 bg-card shadow-sm">
-                <div className="overflow-x-auto max-h-[680px]">
-                    <table className="w-full border-collapse text-left text-xs border border-slate-300 dark:border-slate-700">
-                        <thead className="sticky top-0 z-20 bg-[#1b365d] text-white font-semibold">
+            <div className="overflow-hidden rounded-xl border border-slate-300 bg-card shadow-sm dark:border-slate-700">
+                <div className="max-h-[680px] overflow-x-auto">
+                    <table className="w-full border-collapse border border-slate-300 text-left text-xs dark:border-slate-700">
+                        <thead className="sticky top-0 z-20 bg-[#1b365d] font-semibold text-white">
                             <tr className="border-b border-slate-400/30">
                                 <th
                                     rowSpan={2}
@@ -337,7 +354,7 @@ export function MonthlyMatrixView({
                                 </th>
                                 <th
                                     rowSpan={2}
-                                    className="min-w-[220px] border-r border-slate-400/30 px-3 py-2 sticky left-0 z-30 bg-[#1b365d] text-white"
+                                    className="sticky left-0 z-30 min-w-[220px] border-r border-slate-400/30 bg-[#1b365d] px-3 py-2 text-white"
                                 >
                                     Nama Bahan
                                 </th>
@@ -367,7 +384,7 @@ export function MonthlyMatrixView({
                                 </th>
                                 <th
                                     colSpan={days.length}
-                                    className="border-b border-r border-slate-400/30 py-1 text-center font-bold tracking-wider"
+                                    className="border-r border-b border-slate-400/30 py-1 text-center font-bold tracking-wider"
                                 >
                                     tanggal
                                 </th>
@@ -406,7 +423,7 @@ export function MonthlyMatrixView({
                                 {days.map((day) => (
                                     <th
                                         key={day}
-                                        className="w-8 border-r border-slate-400/30 px-1 py-1 text-center font-mono tabular-nums text-slate-200"
+                                        className="w-8 border-r border-slate-400/30 px-1 py-1 text-center font-mono text-slate-200 tabular-nums"
                                     >
                                         {day}
                                     </th>
@@ -436,18 +453,18 @@ export function MonthlyMatrixView({
                                     return (
                                         <tr
                                             key={row.id}
-                                            className={`transition-colors border-b border-slate-200 dark:border-slate-800 ${rowBg}`}
+                                            className={`border-b border-slate-200 transition-colors dark:border-slate-800 ${rowBg}`}
                                         >
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 text-center font-mono text-muted-foreground tabular-nums">
+                                            <td className="border-r border-slate-200 px-2 py-1 text-center font-mono text-muted-foreground tabular-nums dark:border-slate-800">
                                                 {row.no}
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 font-mono text-muted-foreground whitespace-nowrap">
+                                            <td className="border-r border-slate-200 px-2 py-1 font-mono whitespace-nowrap text-muted-foreground dark:border-slate-800">
                                                 —
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2.5 py-1 font-mono text-foreground whitespace-nowrap">
+                                            <td className="border-r border-slate-200 px-2.5 py-1 font-mono whitespace-nowrap text-foreground dark:border-slate-800">
                                                 {row.code}
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-3 py-1 font-medium whitespace-nowrap sticky left-0 z-10 bg-inherit">
+                                            <td className="sticky left-0 z-10 border-r border-slate-200 bg-inherit px-3 py-1 font-medium whitespace-nowrap dark:border-slate-800">
                                                 <span>{row.name}</span>
                                                 {row.is_expired && (
                                                     <span className="ml-2 inline-flex items-center text-[10px] font-bold text-rose-600 dark:text-rose-400">
@@ -455,16 +472,16 @@ export function MonthlyMatrixView({
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 text-center text-muted-foreground whitespace-nowrap">
+                                            <td className="border-r border-slate-200 px-2 py-1 text-center whitespace-nowrap text-muted-foreground dark:border-slate-800">
                                                 —
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 text-center text-muted-foreground">
+                                            <td className="border-r border-slate-200 px-2 py-1 text-center text-muted-foreground dark:border-slate-800">
                                                 {row.notes ?? '—'}
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 text-center text-muted-foreground">
+                                            <td className="border-r border-slate-200 px-2 py-1 text-center text-muted-foreground dark:border-slate-800">
                                                 {row.unit}
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 text-right font-semibold tabular-nums">
+                                            <td className="border-r border-slate-200 px-2 py-1 text-right font-semibold tabular-nums dark:border-slate-800">
                                                 {row.total_masuk || '0'}
                                             </td>
 
@@ -474,9 +491,9 @@ export function MonthlyMatrixView({
                                                 return (
                                                     <td
                                                         key={day}
-                                                        className={`border-r border-slate-200 dark:border-slate-800 px-1 py-1 text-center font-mono tabular-nums ${
+                                                        className={`border-r border-slate-200 px-1 py-1 text-center font-mono tabular-nums dark:border-slate-800 ${
                                                             val
-                                                                ? 'font-bold text-foreground bg-amber-500/10'
+                                                                ? 'bg-amber-500/10 font-bold text-foreground'
                                                                 : 'text-muted-foreground/30'
                                                         }`}
                                                     >
@@ -485,18 +502,18 @@ export function MonthlyMatrixView({
                                                 );
                                             })}
 
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 text-right font-bold tabular-nums text-foreground">
+                                            <td className="border-r border-slate-200 px-2 py-1 text-right font-bold text-foreground tabular-nums dark:border-slate-800">
                                                 {row.total_keluar > 0
                                                     ? row.total_keluar
                                                     : '0'}
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 text-right font-semibold tabular-nums text-foreground">
+                                            <td className="border-r border-slate-200 px-2 py-1 text-right font-semibold text-foreground tabular-nums dark:border-slate-800">
                                                 {row.stock_akhir}
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 text-right font-medium tabular-nums text-muted-foreground">
+                                            <td className="border-r border-slate-200 px-2 py-1 text-right font-medium text-muted-foreground tabular-nums dark:border-slate-800">
                                                 {row.stock_fisik}
                                             </td>
-                                            <td className="border-r border-slate-200 dark:border-slate-800 px-2 py-1 text-right text-muted-foreground tabular-nums">
+                                            <td className="border-r border-slate-200 px-2 py-1 text-right text-muted-foreground tabular-nums dark:border-slate-800">
                                                 {row.minimum_stock || '—'}
                                             </td>
                                             <td className="px-2 py-1 text-center whitespace-nowrap">
@@ -522,11 +539,11 @@ export function MonthlyMatrixView({
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/30 p-3 text-xs text-muted-foreground">
                     <div className="flex items-center gap-4">
                         <div className="flex items-center gap-1.5">
-                            <span className="size-3 rounded-xs bg-rose-500/40 border border-rose-500" />
+                            <span className="size-3 rounded-xs border border-rose-500 bg-rose-500/40" />
                             <span>Reagen Expired / Kadaluarsa</span>
                         </div>
                         <div className="flex items-center gap-1.5">
-                            <span className="size-3 rounded-xs bg-amber-500/30 border border-amber-500" />
+                            <span className="size-3 rounded-xs border border-amber-500 bg-amber-500/30" />
                             <span>Stok Di Bawah Minimum (Kritis)</span>
                         </div>
                     </div>

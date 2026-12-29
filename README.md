@@ -15,28 +15,28 @@ Portal operasional laboratorium berbasis Laravel dan Inertia untuk pencatatan pe
 
 ```bash
 composer install
-npm install
-copy .env.example .env
+bun install
+cp .env.example .env
 php artisan key:generate
 php artisan migrate --seed
-npm run dev
+bun run dev
 ```
 
-Konfigurasi contoh menggunakan MySQL di `127.0.0.1:3307`, database `lab-operation`, user `root`, dan password kosong. Sesuaikan kredensial tersebut untuk environment lain. Jalankan build produksi dengan `npm run build`.
+Konfigurasi contoh menggunakan MySQL di `127.0.0.1:3307`, database `lab-operation`, user `root`, dan password kosong. Sesuaikan kredensial tersebut untuk environment lain. Jalankan build produksi dengan `bun run build`.
 
 File TypeScript Wayfinder di `resources/js/actions`, `resources/js/routes`, dan `resources/js/wayfinder` disimpan di Git agar build produksi tidak perlu menjalankan proses PHP tambahan. Setelah mengubah route atau controller, perbarui file tersebut sebelum commit:
 
 ```bash
-npm run wayfinder:generate
+bun run wayfinder:generate
 ```
 
 ## Validasi dan pengujian
 
 ```bash
 composer test
-npm run check
-npm run types:check
-npm run build
+bun run check
+bun run types:check
+bun run build
 ```
 
 ## Akun Super Admin awal

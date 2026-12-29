@@ -13,6 +13,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { index as auditIndex } from '@/routes/audit';
 
 type Log = {
     id: number;
@@ -126,11 +127,11 @@ export default function Audit({
     return (
         <>
             <Head title="Audit Log" />
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <PageHeading title="Audit Log" />
 
                 <Card>
-                    <CardContent className="flex items-center gap-3 p-3.5">
+                    <CardContent className="flex flex-wrap items-center gap-3 p-3.5">
                         <form
                             className="relative max-w-md flex-1"
                             onSubmit={(e) => {
@@ -161,9 +162,7 @@ export default function Audit({
                                 variant="ghost"
                                 size="sm"
                                 className="h-9 px-2.5 text-muted-foreground"
-                                onClick={() =>
-                                    router.get('/administration/audit')
-                                }
+                                onClick={() => router.get(auditIndex().url)}
                                 title="Reset pencarian"
                             >
                                 <RotateCcw className="size-4" />

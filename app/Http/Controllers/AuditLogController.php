@@ -11,10 +11,9 @@ class AuditLogController extends Controller
 {
     public function __invoke(Request $request): Response
     {
-        $query = AuditLog::query()->with('actor:id,name,email');
-        if (! $request->user()->hasRole('super-admin')) {
-            $query->whereIn('laboratory_id', $request->user()->laboratoryIds());
-        }
+        $query = AuditLog::query()
+            ->with('actor:id,name,email')
+            ->whereIn('laboratory_id', $this->laboratoryIds($request));
         $query->when($request->filled('search'), function ($query) use ($request): void {
             $search = '%'.$request->string('search')->value().'%';
             $query->where(fn ($inner) => $inner->where('action', 'like', $search)->orWhere('entity_type', 'like', $search)->orWhere('entity_id', 'like', $search));

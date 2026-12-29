@@ -14,6 +14,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { movements as inventoryMovements } from '@/routes/inventory';
 
 type Movement = {
     id: number;
@@ -203,7 +204,7 @@ export default function Movements({
     return (
         <>
             <Head title="Pergerakan Stok" />
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <PageHeading
                     title="Pergerakan Stok"
                     actions={
@@ -219,7 +220,7 @@ export default function Movements({
                 />
 
                 <Card>
-                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-[200px_200px_auto]">
+                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-2 lg:grid-cols-[220px_220px_auto]">
                         <Select
                             value={filters.laboratory_id || 'all'}
                             onValueChange={(v) =>
@@ -267,7 +268,7 @@ export default function Movements({
                                 size="sm"
                                 className="h-9 px-2.5 text-muted-foreground"
                                 onClick={() =>
-                                    router.get('/inventory/movements')
+                                    router.get(inventoryMovements().url)
                                 }
                                 title="Reset filter"
                             >

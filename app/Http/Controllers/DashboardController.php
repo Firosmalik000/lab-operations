@@ -16,18 +16,19 @@ class DashboardController extends Controller
     public function __invoke(Request $request): Response
     {
         $user = $request->user();
-        $isSuperAdmin = $user->hasRole('super-admin');
-        $labIds = $isSuperAdmin ? Laboratory::pluck('id')->all() : $user->laboratoryIds();
+        $labIds = $this->laboratoryIds($request);
 
         $today = today();
         $yesterday = today()->subDay();
 
         // 1. Base today & yesterday usage query
         $todayUsages = MaterialUsage::query()->visibleTo($user)
+            ->whereIn('laboratory_id', $labIds)
             ->whereDate('usage_date', $today)
             ->where('status', '!=', MaterialUsageStatus::Voided->value);
 
         $yesterdayUsages = MaterialUsage::query()->visibleTo($user)
+            ->whereIn('laboratory_id', $labIds)
             ->whereDate('usage_date', $yesterday)
             ->where('status', '!=', MaterialUsageStatus::Voided->value);
 
@@ -65,6 +66,7 @@ class DashboardController extends Controller
         $sevenDaysAgo = today()->subDays(6);
         $trendDaily = [];
         $dailyRaw = MaterialUsage::query()->visibleTo($user)
+            ->whereIn('laboratory_id', $labIds)
             ->where('status', '!=', MaterialUsageStatus::Voided->value)
             ->whereBetween('usage_date', [$sevenDaysAgo->toDateString(), $today->toDateString()])
             ->selectRaw('usage_date, count(*) as tx_count')
@@ -96,6 +98,7 @@ class DashboardController extends Controller
 
         // 4. Status distribution for doughnut chart
         $statusCounts = MaterialUsage::query()->visibleTo($user)
+            ->whereIn('laboratory_id', $labIds)
             ->selectRaw('status, count(*) as count')
             ->groupBy('status')
             ->pluck('count', 'status')
@@ -132,6 +135,7 @@ class DashboardController extends Controller
 
         // 6. Recent usage activities
         $recent = MaterialUsage::query()->visibleTo($user)
+            ->whereIn('laboratory_id', $labIds)
             ->with(['laboratory:id,name', 'creator:id,name'])
             ->withCount('items')
             ->latest('usage_date')->latest('id')->limit(5)->get();

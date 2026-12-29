@@ -22,6 +22,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { stock as inventoryStock } from '@/routes/inventory';
 
 type Stock = {
     item_id: number;
@@ -187,7 +188,7 @@ export default function StockIndex({
     return (
         <>
             <Head title="Stok Saat Ini" />
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <PageHeading
                     title="Stok Saat Ini"
                     actions={
@@ -214,7 +215,7 @@ export default function StockIndex({
                 />
 
                 <Card>
-                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-[1fr_200px_160px_auto]">
+                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_200px_160px_auto]">
                         <form
                             className="relative"
                             onSubmit={(e) => {
@@ -275,7 +276,7 @@ export default function StockIndex({
                                 variant="ghost"
                                 size="sm"
                                 className="h-9 px-2.5 text-muted-foreground"
-                                onClick={() => router.get('/inventory/stock')}
+                                onClick={() => router.get(inventoryStock().url)}
                                 title="Reset filter"
                             >
                                 <RotateCcw className="size-4" />

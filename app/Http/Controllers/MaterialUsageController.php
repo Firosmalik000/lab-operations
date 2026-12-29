@@ -15,6 +15,7 @@ use App\Models\StockMovement;
 use App\Models\Unit;
 use App\Services\AuditService;
 use App\Services\MonthlyUsageMatrixService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class MaterialUsageController extends Controller
     {
         $user = $request->user();
         $laboratories = $this->laboratories($request);
-        $defaultLabId = $user->default_laboratory_id ?? ($laboratories[0]['id'] ?? null);
+        $defaultLabId = $this->activeLaboratory($request)?->id ?? ($laboratories[0]['id'] ?? null);
 
         $viewMode = $request->query('view', 'table');
         $matrixLabId = $request->integer('matrix_laboratory_id', $defaultLabId ?? 0);
@@ -48,30 +49,8 @@ class MaterialUsageController extends Controller
             );
         }
 
-        $query = MaterialUsage::query()->visibleTo($user)
-            ->with(['laboratory:id,name', 'creator:id,name'])
-            ->withCount('items');
-
-        $defaultDateFrom = now()->startOfMonth()->toDateString();
-        $defaultDateTo = now()->endOfMonth()->toDateString();
-        $hasExplicitDate = $request->has('date_from') || $request->has('date_to');
-
-        if (! $hasExplicitDate && ! app()->runningUnitTests()) {
-            $dateFrom = $defaultDateFrom;
-            $dateTo = $defaultDateTo;
-        } else {
-            $dateFrom = $request->input('date_from');
-            $dateTo = $request->input('date_to');
-        }
-
-        $query->when($request->filled('search'), fn ($q) => $q->where(function ($inner) use ($request): void {
-            $term = '%'.$request->string('search')->value().'%';
-            $inner->where('number', 'like', $term)->orWhere('purpose', 'like', $term);
-        }));
-        $query->when($request->filled('laboratory_id'), fn ($q) => $q->where('laboratory_id', $request->integer('laboratory_id')));
-        $query->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->value()));
-        $query->when(! empty($dateFrom), fn ($q) => $q->whereDate('usage_date', '>=', $dateFrom));
-        $query->when(! empty($dateTo), fn ($q) => $q->whereDate('usage_date', '<=', $dateTo));
+        ['query' => $query, 'dateFrom' => $dateFrom, 'dateTo' => $dateTo] = $this->filteredQuery($request, ['laboratory:id,name', 'creator:id,name']);
+        $query->withCount('items');
 
         return Inertia::render('material-usage/index', [
             'usages' => $query->latest('usage_date')->latest('id')->paginate(15)->withQueryString(),
@@ -99,30 +78,10 @@ class MaterialUsageController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        $user = $request->user();
-        $query = MaterialUsage::query()->visibleTo($user)
-            ->with(['laboratory:id,name', 'creator:id,name', 'items.item:id,name,code', 'items.unit:id,symbol']);
-
-        $defaultDateFrom = now()->startOfMonth()->toDateString();
-        $defaultDateTo = now()->endOfMonth()->toDateString();
-        $hasExplicitDate = $request->has('date_from') || $request->has('date_to');
-
-        if (! $hasExplicitDate && ! app()->runningUnitTests()) {
-            $dateFrom = $defaultDateFrom;
-            $dateTo = $defaultDateTo;
-        } else {
-            $dateFrom = $request->input('date_from');
-            $dateTo = $request->input('date_to');
-        }
-
-        $query->when($request->filled('search'), fn ($q) => $q->where(function ($inner) use ($request): void {
-            $term = '%'.$request->string('search')->value().'%';
-            $inner->where('number', 'like', $term)->orWhere('purpose', 'like', $term);
-        }));
-        $query->when($request->filled('laboratory_id'), fn ($q) => $q->where('laboratory_id', $request->integer('laboratory_id')));
-        $query->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->value()));
-        $query->when(! empty($dateFrom), fn ($q) => $q->whereDate('usage_date', '>=', $dateFrom));
-        $query->when(! empty($dateTo), fn ($q) => $q->whereDate('usage_date', '<=', $dateTo));
+        ['query' => $query, 'dateFrom' => $dateFrom, 'dateTo' => $dateTo] = $this->filteredQuery(
+            $request,
+            ['laboratory:id,name', 'creator:id,name', 'items.item:id,name,code', 'items.unit:id,symbol']
+        );
 
         $filename = 'Riwayat_Penggunaan_'.($dateFrom ?: 'semua').'_sd_'.($dateTo ?: 'semua').'.csv';
 
@@ -143,16 +102,16 @@ class MaterialUsageController extends Controller
                     foreach ($usage->items as $usageItem) {
                         fputcsv($handle, [
                             $index++,
-                            $usage->number,
-                            $dateStr,
-                            $usage->laboratory?->name ?? '—',
-                            $usage->purpose ?? '—',
-                            $usage->creator?->name ?? '—',
-                            $usageItem->item?->code ?? '—',
-                            $usageItem->item?->name ?? '—',
+                            $this->safeCsv($usage->number),
+                            $this->safeCsv($dateStr),
+                            $this->safeCsv($usage->laboratory?->name ?? '—'),
+                            $this->safeCsv($usage->purpose ?? '—'),
+                            $this->safeCsv($usage->creator?->name ?? '—'),
+                            $this->safeCsv($usageItem->item?->code ?? '—'),
+                            $this->safeCsv($usageItem->item?->name ?? '—'),
                             $usageItem->quantity,
-                            $usageItem->unit?->symbol ?? '—',
-                            $statusStr,
+                            $this->safeCsv($usageItem->unit?->symbol ?? '—'),
+                            $this->safeCsv($statusStr),
                         ]);
                     }
                 }
@@ -186,7 +145,7 @@ class MaterialUsageController extends Controller
     public function create(Request $request): Response
     {
         $laboratories = $this->laboratories($request);
-        $defaultLaboratoryId = $request->user()->default_laboratory_id
+        $defaultLaboratoryId = $this->activeLaboratory($request)?->id
             ?? (count($laboratories) === 1 ? $laboratories[0]['id'] : null);
 
         return Inertia::render('material-usage/create', [
@@ -298,14 +257,50 @@ class MaterialUsageController extends Controller
         return to_route('material-usages.index')->with('success', 'Riwayat penggunaan bahan berhasil dihapus.');
     }
 
+    /**
+     * @param  array<int, string>  $relations
+     * @return array{query: Builder<MaterialUsage>, dateFrom: ?string, dateTo: ?string}
+     */
+    private function filteredQuery(Request $request, array $relations): array
+    {
+        $query = MaterialUsage::query()
+            ->visibleTo($request->user())
+            ->whereIn('laboratory_id', $this->laboratoryIds($request))
+            ->with($relations);
+
+        $hasExplicitDate = $request->has('date_from') || $request->has('date_to');
+        if (! $hasExplicitDate && ! app()->runningUnitTests()) {
+            $dateFrom = now()->startOfMonth()->toDateString();
+            $dateTo = now()->endOfMonth()->toDateString();
+        } else {
+            $dateFrom = $request->filled('date_from') ? $request->string('date_from')->value() : null;
+            $dateTo = $request->filled('date_to') ? $request->string('date_to')->value() : null;
+        }
+
+        $query->when($request->filled('search'), fn ($q) => $q->where(function ($inner) use ($request): void {
+            $term = '%'.$request->string('search')->value().'%';
+            $inner->where('number', 'like', $term)->orWhere('purpose', 'like', $term);
+        }));
+        $query->when($request->filled('laboratory_id'), fn ($q) => $q->where('laboratory_id', $request->integer('laboratory_id')));
+        $query->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->value()));
+        $query->when($dateFrom !== null, fn ($q) => $q->whereDate('usage_date', '>=', $dateFrom));
+        $query->when($dateTo !== null, fn ($q) => $q->whereDate('usage_date', '<=', $dateTo));
+
+        return [
+            'query' => $query,
+            'dateFrom' => $dateFrom,
+            'dateTo' => $dateTo,
+        ];
+    }
+
     /** @return array<int, array{id: int, code: string, name: string}> */
     private function laboratories(Request $request): array
     {
-        $query = Laboratory::query()->where('is_active', true)->orderBy('name');
-        if (! $request->user()->hasRole('super-admin')) {
-            $query->whereIn('id', $request->user()->laboratoryIds());
-        }
-
-        return $query->get(['id', 'code', 'name'])->toArray();
+        return Laboratory::query()
+            ->whereIn('id', $this->laboratoryIds($request))
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name'])
+            ->toArray();
     }
 }

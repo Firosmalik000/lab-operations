@@ -100,7 +100,8 @@ export default function Dashboard({
     // Calculate conic-gradient segments for SVG doughnut
     let cumulativePercent = 0;
     const doughnutSegments = charts.status_distribution.map((item) => {
-        const percent = totalStatusCount > 0 ? (item.count / totalStatusCount) * 100 : 0;
+        const percent =
+            totalStatusCount > 0 ? (item.count / totalStatusCount) * 100 : 0;
         const start = cumulativePercent;
         cumulativePercent += percent;
         return {
@@ -154,21 +155,30 @@ export default function Dashboard({
     return (
         <>
             <Head title="Dashboard" />
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 {/* Header with Quick Actions */}
                 <PageHeading
                     title="Dashboard Operasional"
                     description="Monitoring performa transaksi, stok laboratorium, dan ringkasan aktivitas terkini."
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button asChild variant="outline" size="sm" className="h-9 gap-1.5 text-xs">
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="h-9 gap-1.5 text-xs"
+                            >
                                 <Link href="/material-usages?view=matrix">
                                     <FileSpreadsheet className="size-3.5 text-emerald-600 dark:text-emerald-400" />
                                     Matriks Pemakaian
                                 </Link>
                             </Button>
                             {can.create_usage && (
-                                <Button asChild size="sm" className="h-9 gap-1.5 text-xs">
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="h-9 gap-1.5 text-xs"
+                                >
                                     <Link href="/material-usages/create">
                                         <Plus className="size-3.5" />
                                         Catat Penggunaan
@@ -190,29 +200,34 @@ export default function Dashboard({
                         const isZero = kpi.diff === 0;
 
                         return (
-                            <Card key={kpi.title} className="border bg-card shadow-xs transition-shadow hover:shadow-sm">
+                            <Card
+                                key={kpi.title}
+                                className="border bg-card shadow-xs transition-shadow hover:shadow-sm"
+                            >
                                 <CardContent className="p-4 sm:p-5">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                        <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                                             {kpi.title}
                                         </span>
-                                        <span className={`flex size-9 items-center justify-center rounded-xl ${kpi.bg} ${kpi.color}`}>
+                                        <span
+                                            className={`flex size-9 items-center justify-center rounded-xl ${kpi.bg} ${kpi.color}`}
+                                        >
                                             <Icon className="size-4" />
                                         </span>
                                     </div>
 
                                     <div className="mt-3 flex items-baseline justify-between">
-                                        <span className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground tabular-nums">
+                                        <span className="text-2xl font-extrabold tracking-tight text-foreground tabular-nums sm:text-3xl">
                                             {kpi.value}
                                         </span>
 
                                         {kpi.isWarning ? (
-                                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full">
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
                                                 {kpi.diff} habis
                                             </span>
                                         ) : (
                                             <span
-                                                className={`inline-flex items-center gap-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                                                className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                                     isZero
                                                         ? 'bg-muted text-muted-foreground'
                                                         : isPositive
@@ -225,12 +240,18 @@ export default function Dashboard({
                                                 ) : isPositive ? (
                                                     <>
                                                         <ArrowUpRight className="size-3" />
-                                                        <span>+{kpi.diff} vs kemarin</span>
+                                                        <span>
+                                                            +{kpi.diff} vs
+                                                            kemarin
+                                                        </span>
                                                     </>
                                                 ) : (
                                                     <>
                                                         <ArrowDownRight className="size-3" />
-                                                        <span>{kpi.diff} vs kemarin</span>
+                                                        <span>
+                                                            {kpi.diff} vs
+                                                            kemarin
+                                                        </span>
                                                     </>
                                                 )}
                                             </span>
@@ -246,14 +267,15 @@ export default function Dashboard({
                 <div className="grid gap-6 lg:grid-cols-12">
                     {/* Interactive Trend Chart (7 Hari Terakhir) */}
                     <Card className="border bg-card shadow-xs lg:col-span-8">
-                        <CardHeader className="flex flex-col gap-2 p-4 pb-2 sm:flex-row sm:items-center sm:justify-between border-b">
+                        <CardHeader className="flex flex-col gap-2 border-b p-4 pb-2 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-center gap-2">
                                 <div className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
                                     <TrendingUp className="size-4" />
                                 </div>
                                 <div>
                                     <CardTitle className="text-sm font-semibold">
-                                        Tren Aktivitas Pemakaian (7 Hari Terakhir)
+                                        Tren Aktivitas Pemakaian (7 Hari
+                                        Terakhir)
                                     </CardTitle>
                                     <p className="text-xs text-muted-foreground">
                                         Volume operasional harian laboratorium
@@ -265,10 +287,12 @@ export default function Dashboard({
                             <div className="flex rounded-lg border bg-muted/50 p-0.5 text-xs font-medium">
                                 <button
                                     type="button"
-                                    onClick={() => setTrendMetric('transactions')}
+                                    onClick={() =>
+                                        setTrendMetric('transactions')
+                                    }
                                     className={`rounded-md px-2.5 py-1 transition-colors ${
                                         trendMetric === 'transactions'
-                                            ? 'bg-background text-foreground shadow-xs font-semibold'
+                                            ? 'bg-background font-semibold text-foreground shadow-xs'
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
@@ -279,7 +303,7 @@ export default function Dashboard({
                                     onClick={() => setTrendMetric('quantity')}
                                     className={`rounded-md px-2.5 py-1 transition-colors ${
                                         trendMetric === 'quantity'
-                                            ? 'bg-background text-foreground shadow-xs font-semibold'
+                                            ? 'bg-background font-semibold text-foreground shadow-xs'
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
@@ -290,43 +314,62 @@ export default function Dashboard({
 
                         <CardContent className="p-4 sm:p-6">
                             {/* SVG Interactive Bar Chart */}
-                            <div className="flex h-56 w-full items-end gap-2 sm:gap-4 pt-4 pb-2">
+                            <div className="flex h-56 w-full items-end gap-2 pt-4 pb-2 sm:gap-4">
                                 {charts.trend.map((point, idx) => {
-                                    const val = trendMetric === 'transactions' ? point.transactions : point.quantity;
-                                    const heightPct = maxTrendVal > 0 ? Math.max((val / maxTrendVal) * 100, 4) : 4;
+                                    const val =
+                                        trendMetric === 'transactions'
+                                            ? point.transactions
+                                            : point.quantity;
+                                    const heightPct =
+                                        maxTrendVal > 0
+                                            ? Math.max(
+                                                  (val / maxTrendVal) * 100,
+                                                  4,
+                                              )
+                                            : 4;
                                     const isHovered = activeHoverIdx === idx;
 
                                     return (
                                         <div
                                             key={point.date}
-                                            className="group relative flex flex-1 flex-col items-center h-full justify-end"
-                                            onMouseEnter={() => setActiveHoverIdx(idx)}
-                                            onMouseLeave={() => setActiveHoverIdx(null)}
+                                            className="group relative flex h-full flex-1 flex-col items-center justify-end"
+                                            onMouseEnter={() =>
+                                                setActiveHoverIdx(idx)
+                                            }
+                                            onMouseLeave={() =>
+                                                setActiveHoverIdx(null)
+                                            }
                                         >
                                             {/* Tooltip */}
                                             {isHovered && (
-                                                <div className="absolute -top-10 z-30 flex flex-col items-center rounded-md bg-popover px-2.5 py-1 text-[11px] font-semibold text-popover-foreground shadow-md border animate-in fade-in zoom-in-95 pointer-events-none">
+                                                <div className="pointer-events-none absolute -top-10 z-30 flex animate-in flex-col items-center rounded-md border bg-popover px-2.5 py-1 text-[11px] font-semibold text-popover-foreground shadow-md zoom-in-95 fade-in">
                                                     <span>
-                                                        {val} {trendMetric === 'transactions' ? 'tx' : 'unit'}
+                                                        {val}{' '}
+                                                        {trendMetric ===
+                                                        'transactions'
+                                                            ? 'tx'
+                                                            : 'unit'}
                                                     </span>
-                                                    <span className="text-[10px] text-muted-foreground font-normal">
+                                                    <span className="text-[10px] font-normal text-muted-foreground">
                                                         {point.label}
                                                     </span>
                                                 </div>
                                             )}
 
                                             {/* Value on top of bar */}
-                                            <span className="mb-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <span className="mb-1.5 text-[11px] font-semibold text-muted-foreground tabular-nums opacity-0 transition-opacity group-hover:opacity-100">
                                                 {val}
                                             </span>
 
                                             {/* Bar Pill */}
-                                            <div className="w-full max-w-[42px] h-full flex items-end">
+                                            <div className="flex h-full w-full max-w-[42px] items-end">
                                                 <div
-                                                    style={{ height: `${heightPct}%` }}
+                                                    style={{
+                                                        height: `${heightPct}%`,
+                                                    }}
                                                     className={`w-full rounded-t-lg transition-all duration-300 ${
                                                         isHovered
-                                                            ? 'bg-primary shadow-sm scale-x-105'
+                                                            ? 'scale-x-105 bg-primary shadow-sm'
                                                             : val > 0
                                                               ? 'bg-primary/80 hover:bg-primary'
                                                               : 'bg-muted/70'
@@ -338,7 +381,7 @@ export default function Dashboard({
                                             <span className="mt-2.5 text-[11px] font-medium text-muted-foreground">
                                                 {point.day}
                                             </span>
-                                            <span className="text-[10px] text-muted-foreground/70 font-mono">
+                                            <span className="font-mono text-[10px] text-muted-foreground/70">
                                                 {point.label.split(' ')[0]}
                                             </span>
                                         </div>
@@ -349,13 +392,19 @@ export default function Dashboard({
                             <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
                                 <span className="flex items-center gap-1.5">
                                     <span className="size-2.5 rounded-xs bg-primary" />
-                                    <span>{trendMetric === 'transactions' ? 'Transaksi terverifikasi' : 'Volume konsumsi bahan'}</span>
+                                    <span>
+                                        {trendMetric === 'transactions'
+                                            ? 'Transaksi terverifikasi'
+                                            : 'Volume konsumsi bahan'}
+                                    </span>
                                 </span>
                                 <span className="font-medium text-foreground">
                                     Total 7 hari:{' '}
                                     <span className="font-bold tabular-nums">
                                         {trendValues.reduce((a, b) => a + b, 0)}{' '}
-                                        {trendMetric === 'transactions' ? 'transaksi' : 'unit'}
+                                        {trendMetric === 'transactions'
+                                            ? 'transaksi'
+                                            : 'unit'}
                                     </span>
                                 </span>
                             </div>
@@ -363,8 +412,8 @@ export default function Dashboard({
                     </Card>
 
                     {/* Status & Stock Doughnut/Breakdown */}
-                    <Card className="border bg-card shadow-xs lg:col-span-4 flex flex-col justify-between">
-                        <CardHeader className="p-4 pb-2 border-b">
+                    <Card className="flex flex-col justify-between border bg-card shadow-xs lg:col-span-4">
+                        <CardHeader className="border-b p-4 pb-2">
                             <div className="flex items-center gap-2">
                                 <div className="flex size-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                                     <Layers className="size-4" />
@@ -380,11 +429,14 @@ export default function Dashboard({
                             </div>
                         </CardHeader>
 
-                        <CardContent className="p-4 sm:p-5 flex flex-col gap-5 justify-center">
+                        <CardContent className="flex flex-col justify-center gap-5 p-4 sm:p-5">
                             {/* Doughnut Chart / Ring Indicator */}
                             <div className="flex items-center gap-4">
                                 <div className="relative flex size-28 shrink-0 items-center justify-center">
-                                    <svg className="size-full -rotate-90" viewBox="0 0 36 36">
+                                    <svg
+                                        className="size-full -rotate-90"
+                                        viewBox="0 0 36 36"
+                                    >
                                         {/* Background Circle */}
                                         <path
                                             className="text-muted/40"
@@ -418,25 +470,31 @@ export default function Dashboard({
                                     </svg>
 
                                     <div className="absolute flex flex-col items-center justify-center text-center">
-                                        <span className="text-lg font-bold tabular-nums text-foreground">
+                                        <span className="text-lg font-bold text-foreground tabular-nums">
                                             {totalStatusCount}
                                         </span>
-                                        <span className="text-[10px] text-muted-foreground uppercase tracking-wider">
+                                        <span className="text-[10px] tracking-wider text-muted-foreground uppercase">
                                             Total
                                         </span>
                                     </div>
                                 </div>
 
                                 {/* Status Legend */}
-                                <div className="flex flex-col gap-2 min-w-0 flex-1">
+                                <div className="flex min-w-0 flex-1 flex-col gap-2">
                                     {charts.status_distribution.map((item) => (
-                                        <div key={item.status} className="flex items-center justify-between text-xs">
+                                        <div
+                                            key={item.status}
+                                            className="flex items-center justify-between text-xs"
+                                        >
                                             <div className="flex items-center gap-2 truncate">
                                                 <span
-                                                    className="size-2.5 rounded-full shrink-0"
-                                                    style={{ backgroundColor: item.color }}
+                                                    className="size-2.5 shrink-0 rounded-full"
+                                                    style={{
+                                                        backgroundColor:
+                                                            item.color,
+                                                    }}
                                                 />
-                                                <span className="text-muted-foreground truncate">
+                                                <span className="truncate text-muted-foreground">
                                                     {item.label}
                                                 </span>
                                             </div>
@@ -450,17 +508,17 @@ export default function Dashboard({
 
                             {/* Inventory Health Bar */}
                             <div className="rounded-lg border bg-muted/30 p-3">
-                                <div className="flex items-center justify-between text-xs mb-1.5">
+                                <div className="mb-1.5 flex items-center justify-between text-xs">
                                     <span className="font-medium text-foreground">
                                         Kesehatan Stok Inventaris
                                     </span>
-                                    <span className="text-[11px] text-muted-foreground font-mono">
+                                    <span className="font-mono text-[11px] text-muted-foreground">
                                         {charts.stock_distribution.total} item
                                     </span>
                                 </div>
 
                                 {/* Stacked Progress Bar */}
-                                <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted flex">
+                                <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
                                     {charts.stock_distribution.total > 0 ? (
                                         <>
                                             <div
@@ -490,20 +548,20 @@ export default function Dashboard({
                                     )}
                                 </div>
 
-                                <div className="mt-2 grid grid-cols-3 gap-1 text-[11px] text-center">
-                                    <div className="flex items-center justify-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                                <div className="mt-2 grid grid-cols-3 gap-1 text-center text-[11px]">
+                                    <div className="flex items-center justify-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
                                         <span>Aman:</span>
                                         <span className="font-bold tabular-nums">
                                             {charts.stock_distribution.safe}
                                         </span>
                                     </div>
-                                    <div className="flex items-center justify-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+                                    <div className="flex items-center justify-center gap-1 font-medium text-amber-600 dark:text-amber-400">
                                         <span>Kritis:</span>
                                         <span className="font-bold tabular-nums">
                                             {charts.stock_distribution.low}
                                         </span>
                                     </div>
-                                    <div className="flex items-center justify-center gap-1 text-rose-600 dark:text-rose-400 font-medium">
+                                    <div className="flex items-center justify-center gap-1 font-medium text-rose-600 dark:text-rose-400">
                                         <span>Habis:</span>
                                         <span className="font-bold tabular-nums">
                                             {charts.stock_distribution.empty}
@@ -527,7 +585,8 @@ export default function Dashboard({
                                     Aktivitas Transaksi Terbaru
                                 </CardTitle>
                                 <p className="text-xs text-muted-foreground">
-                                    Catatan penggunaan bahan terakhir yang terekam
+                                    Catatan penggunaan bahan terakhir yang
+                                    terekam
                                 </p>
                             </div>
                         </div>
@@ -536,9 +595,11 @@ export default function Dashboard({
                             variant="ghost"
                             size="sm"
                             asChild
-                            className="text-xs h-8"
+                            className="h-8 text-xs"
                         >
-                            <Link href="/material-usages">Lihat semua riwayat</Link>
+                            <Link href="/material-usages">
+                                Lihat semua riwayat
+                            </Link>
                         </Button>
                     </CardHeader>
 
@@ -558,22 +619,25 @@ export default function Dashboard({
                                         href={`/material-usages/${usage.id}`}
                                         className="flex items-center justify-between gap-4 p-4 transition-colors hover:bg-muted/40"
                                     >
-                                        <div className="min-w-0 flex items-center gap-3">
+                                        <div className="flex min-w-0 items-center gap-3">
                                             <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                                                {usage.status === 'SUBMITTED' ? (
+                                                {usage.status ===
+                                                'SUBMITTED' ? (
                                                     <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-                                                ) : usage.status === 'VOIDED' ? (
+                                                ) : usage.status ===
+                                                  'VOIDED' ? (
                                                     <XCircle className="size-4 text-rose-600 dark:text-rose-400" />
                                                 ) : (
                                                     <Clock className="size-4 text-amber-600 dark:text-amber-400" />
                                                 )}
                                             </div>
                                             <div className="min-w-0">
-                                                <p className="font-semibold text-sm text-foreground hover:text-primary transition-colors">
+                                                <p className="text-sm font-semibold text-foreground transition-colors hover:text-primary">
                                                     {usage.number}
                                                 </p>
-                                                <p className="text-xs text-muted-foreground truncate">
-                                                    {usage.laboratory.name} · {usage.creator.name} ·{' '}
+                                                <p className="truncate text-xs text-muted-foreground">
+                                                    {usage.laboratory.name} ·{' '}
+                                                    {usage.creator.name} ·{' '}
                                                     <span className="font-medium text-foreground">
                                                         {usage.items_count} item
                                                     </span>
@@ -581,15 +645,16 @@ export default function Dashboard({
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-3 shrink-0">
-                                            <span className="text-xs text-muted-foreground hidden sm:inline tabular-nums">
+                                        <div className="flex shrink-0 items-center gap-3">
+                                            <span className="hidden text-xs text-muted-foreground tabular-nums sm:inline">
                                                 {usage.usage_date}
                                             </span>
                                             <Badge
                                                 variant={
                                                     usage.status === 'VOIDED'
                                                         ? 'destructive'
-                                                        : usage.status === 'DRAFT'
+                                                        : usage.status ===
+                                                            'DRAFT'
                                                           ? 'outline'
                                                           : 'secondary'
                                                 }

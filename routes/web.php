@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActiveLaboratoryController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InventoryController;
@@ -18,6 +19,7 @@ Route::get('invitations/{token}', [InvitationController::class, 'show'])->name('
 Route::post('invitations/{token}', [InvitationController::class, 'store'])->name('invitations.store');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::post('active-laboratory', ActiveLaboratoryController::class)->name('active-laboratory.update');
     Route::get('dashboard', DashboardController::class)->middleware('can:dashboard.view')->name('dashboard');
 
     Route::get('material-usages/export', [MaterialUsageController::class, 'export'])->middleware('can:material-usage.view')->name('material-usages.export');
@@ -41,9 +43,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('inventory/movements/{stockMovement}', [InventoryController::class, 'destroy'])->middleware('can:inventory.delete')->name('inventory.destroy');
 
     Route::get('master/items', [ItemController::class, 'index'])->middleware('can:items.view')->name('items.index');
-    Route::post('master/items', [ItemController::class, 'store'])->name('items.store');
-    Route::put('master/items/{item}', [ItemController::class, 'update'])->name('items.update');
-    Route::delete('master/items/{item}', [ItemController::class, 'destroy'])->name('items.destroy');
+    Route::post('master/items', [ItemController::class, 'store'])->middleware('can:items.create')->name('items.store');
+    Route::put('master/items/{item}', [ItemController::class, 'update'])->middleware('can:items.update')->name('items.update');
+    Route::delete('master/items/{item}', [ItemController::class, 'destroy'])->middleware('can:items.delete')->name('items.destroy');
     Route::get('master/{resource}', [MasterDataController::class, 'index'])->whereIn('resource', ['laboratories', 'item-types', 'categories', 'units', 'storage-locations'])->name('master.index');
     Route::post('master/{resource}', [MasterDataController::class, 'store'])->whereIn('resource', ['laboratories', 'item-types', 'categories', 'units', 'storage-locations'])->name('master.store');
     Route::put('master/{resource}/{id}', [MasterDataController::class, 'update'])->whereIn('resource', ['laboratories', 'item-types', 'categories', 'units', 'storage-locations'])->name('master.update');

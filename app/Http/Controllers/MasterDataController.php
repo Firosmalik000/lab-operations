@@ -40,8 +40,9 @@ class MasterDataController extends Controller
         if (! $request->user()->hasRole('super-admin') && $resource === 'laboratories') {
             $query->whereIn('id', $request->user()->laboratoryIds());
         }
-        if (! $request->user()->hasRole('super-admin') && $resource === 'storage-locations') {
-            $query->where(fn ($builder) => $builder->whereNull('laboratory_id')->orWhereIn('laboratory_id', $request->user()->laboratoryIds()));
+        if ($resource === 'storage-locations') {
+            $activeLabIds = $this->laboratoryIds($request);
+            $query->where(fn ($builder) => $builder->whereNull('laboratory_id')->orWhereIn('laboratory_id', $activeLabIds));
         }
         if ($resource === 'categories') {
             $query->with('itemType:id,name');
@@ -56,7 +57,7 @@ class MasterDataController extends Controller
             'records' => $query->orderBy('name')->paginate(20)->withQueryString(),
             'filters' => $request->only('search'),
             'itemTypes' => $resource === 'categories' ? ItemType::orderBy('name')->get(['id', 'name']) : [],
-            'laboratories' => $resource === 'storage-locations' ? Laboratory::when(! $request->user()->hasRole('super-admin'), fn ($builder) => $builder->whereIn('id', $request->user()->laboratoryIds()))->orderBy('name')->get(['id', 'name']) : [],
+            'laboratories' => $resource === 'storage-locations' ? Laboratory::whereIn('id', $this->laboratoryIds($request))->orderBy('name')->get(['id', 'name']) : [],
         ]);
     }
 

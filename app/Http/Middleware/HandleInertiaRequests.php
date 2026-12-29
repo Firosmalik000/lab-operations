@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Laboratory;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -38,6 +39,12 @@ class HandleInertiaRequests extends Middleware
         $user = $request->user();
         $user?->loadMissing(['roles.permissions', 'laboratories:id,name', 'defaultLaboratory:id,name']);
 
+        $availableLaboratories = $user?->accessibleLaboratories() ?? collect();
+        $sessionLabId = $user !== null && $request->session()->has('active_laboratory_id')
+            ? (int) $request->session()->get('active_laboratory_id')
+            : null;
+        $activeLaboratory = $user?->resolveActiveLaboratory($sessionLabId);
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
@@ -45,6 +52,18 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user,
                 'roles' => $user?->roles->pluck('name')->values() ?? [],
                 'permissions' => $user?->roles->flatMap->permissions->pluck('name')->unique()->values() ?? [],
+            ],
+            'laboratory' => [
+                'current' => $activeLaboratory ? [
+                    'id' => (int) $activeLaboratory->id,
+                    'code' => (string) $activeLaboratory->code,
+                    'name' => (string) $activeLaboratory->name,
+                ] : null,
+                'available' => $availableLaboratories->map(fn (Laboratory $lab): array => [
+                    'id' => (int) $lab->id,
+                    'code' => (string) $lab->code,
+                    'name' => (string) $lab->name,
+                ])->values()->all(),
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

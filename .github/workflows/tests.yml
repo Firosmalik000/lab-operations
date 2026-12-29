@@ -32,6 +32,9 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Prepare Environment
         run: |
           cp .env.example .env

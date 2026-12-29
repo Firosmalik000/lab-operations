@@ -9,9 +9,9 @@ export default function Welcome() {
     return (
         <>
             <Head title="Portal Operasional Laboratorium" />
-            <main className="min-h-screen bg-background text-foreground">
-                <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-5 py-6 sm:px-8">
-                    <header className="flex items-center justify-between gap-4">
+            <main className="min-h-dvh w-full bg-background text-foreground">
+                <div className="flex min-h-dvh w-full flex-col px-4 py-6 sm:px-6 lg:px-10">
+                    <header className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
                             <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
                                 <FlaskConical
@@ -35,16 +35,16 @@ export default function Welcome() {
                             </Link>
                         </Button>
                     </header>
-                    <section className="grid flex-1 items-center gap-10 py-16 lg:grid-cols-[1.2fr_0.8fr]">
+                    <section className="grid flex-1 items-center gap-8 py-10 sm:py-14 lg:grid-cols-[1.2fr_0.8fr] lg:gap-12">
                         <div>
                             <p className="mb-4 text-sm font-medium text-primary">
                                 Operasional laboratorium yang dapat ditelusuri
                             </p>
-                            <h1 className="max-w-3xl text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
+                            <h1 className="text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-5xl">
                                 Pencatatan bahan dan inventory yang tenang,
                                 cepat, dan terpercaya.
                             </h1>
-                            <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
+                            <p className="mt-6 text-base leading-7 text-muted-foreground sm:text-lg">
                                 Kelola penggunaan bahan, pergerakan stok,
                                 laporan, dan audit dalam satu ruang kerja dengan
                                 akses sesuai laboratorium.

@@ -29,10 +29,9 @@ class ItemController extends Controller
             $this->assertItemScope($request, $editingItem);
         }
 
-        $query = Item::query()->with(['itemType:id,name', 'category:id,name', 'defaultUnit:id,name,symbol', 'laboratories:id,name']);
-        if (! $request->user()->hasRole('super-admin')) {
-            $query->whereHas('laboratories', fn ($builder) => $builder->whereIn('laboratories.id', $request->user()->laboratoryIds()));
-        }
+        $query = Item::query()
+            ->with(['itemType:id,name', 'category:id,name', 'defaultUnit:id,name,symbol', 'laboratories:id,name'])
+            ->whereHas('laboratories', fn ($builder) => $builder->whereIn('laboratories.id', $this->laboratoryIds($request)));
         $query->when($request->filled('search'), function ($query) use ($request): void {
             $search = '%'.$request->string('search')->value().'%';
             $query->where(fn ($inner) => $inner->where('name', 'like', $search)->orWhere('code', 'like', $search));

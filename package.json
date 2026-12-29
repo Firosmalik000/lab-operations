@@ -1,10 +1,13 @@
 {
     "$schema": "https://www.schemastore.org/package.json",
     "private": true,
+    "workspaces": [
+        "."
+    ],
     "type": "module",
     "scripts": {
-        "build": "node scripts/build.mjs build",
-        "build:ssr": "node scripts/build.mjs build && node scripts/build.mjs build --ssr",
+        "build": "bun scripts/build.mjs build",
+        "build:ssr": "bun scripts/build.mjs build && bun scripts/build.mjs build --ssr",
         "dev": "vite",
         "wayfinder:generate": "php artisan wayfinder:generate --with-form --no-interaction",
         "check": "vp check",
@@ -58,5 +61,6 @@
         "@tailwindcss/oxide-win32-x64-msvc": "^4.0.1",
         "lightningcss-linux-x64-gnu": "^1.29.1",
         "lightningcss-win32-x64-msvc": "^1.29.1"
-    }
+    },
+    "packageManager": "bun@1.4.4"
 }

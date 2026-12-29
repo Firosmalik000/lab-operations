@@ -162,14 +162,13 @@ export default function UsageIndex({
     const isCustomDate =
         Boolean(
             filters.date_from && filters.date_from !== defaultDates.start,
-        ) ||
-        Boolean(filters.date_to && filters.date_to !== defaultDates.end);
+        ) || Boolean(filters.date_to && filters.date_to !== defaultDates.end);
 
     const hasFilters = Boolean(
         filters.search ||
-            filters.laboratory_id ||
-            filters.status ||
-            isCustomDate,
+        filters.laboratory_id ||
+        filters.status ||
+        isCustomDate,
     );
 
     const confirmDelete = () => {
@@ -326,20 +325,22 @@ export default function UsageIndex({
         },
     ];
 
-    const transactionExportUrl = `/material-usages/export?${new URLSearchParams({
-        ...(filters.search ? { search: filters.search } : {}),
-        ...(filters.laboratory_id
-            ? { laboratory_id: filters.laboratory_id }
-            : {}),
-        ...(filters.status ? { status: filters.status } : {}),
-        ...(dateFrom ? { date_from: dateFrom } : {}),
-        ...(dateTo ? { date_to: dateTo } : {}),
-    }).toString()}`;
+    const transactionExportUrl = `/material-usages/export?${new URLSearchParams(
+        {
+            ...(filters.search ? { search: filters.search } : {}),
+            ...(filters.laboratory_id
+                ? { laboratory_id: filters.laboratory_id }
+                : {}),
+            ...(filters.status ? { status: filters.status } : {}),
+            ...(dateFrom ? { date_from: dateFrom } : {}),
+            ...(dateTo ? { date_to: dateTo } : {}),
+        },
+    ).toString()}`;
 
     return (
         <>
             <Head title="Riwayat Penggunaan" />
-            <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <PageHeading
                     title="Riwayat Penggunaan"
                     actions={
@@ -371,7 +372,7 @@ export default function UsageIndex({
 
                 {/* View Mode Switcher */}
                 <div className="flex items-center justify-between border-b pb-3">
-                    <div className="flex items-center gap-1 rounded-lg border bg-muted/60 p-1">
+                    <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/60 p-1">
                         <button
                             type="button"
                             onClick={() =>

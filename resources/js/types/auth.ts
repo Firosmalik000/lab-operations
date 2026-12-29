@@ -18,6 +18,17 @@ export type Auth = {
     permissions: string[];
 };
 
+export type LaboratorySummary = {
+    id: number;
+    code: string;
+    name: string;
+};
+
+export type LaboratoryContext = {
+    current: LaboratorySummary | null;
+    available: LaboratorySummary[];
+};
+
 /* @chisel-passkeys */
 export type Passkey = {
     id: number;

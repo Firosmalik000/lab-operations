@@ -77,7 +77,7 @@ export default function InventoryCreate({
             <Head title={movement ? `Edit ${labels[type]}` : labels[type]} />
             <form
                 onSubmit={submit}
-                className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6 lg:p-8"
+                className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8"
             >
                 <PageHeading
                     title={movement ? `Edit ${labels[type]}` : labels[type]}

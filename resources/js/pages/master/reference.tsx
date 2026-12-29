@@ -217,7 +217,7 @@ export default function Reference({
     return (
         <>
             <Head title={label} />
-            <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <PageHeading
                     title={label}
                     actions={
@@ -233,7 +233,7 @@ export default function Reference({
                 />
 
                 <Card>
-                    <CardContent className="flex items-center gap-3 p-3.5">
+                    <CardContent className="flex flex-wrap items-center gap-3 p-3.5">
                         <form
                             className="relative max-w-md flex-1"
                             onSubmit={(e) => {

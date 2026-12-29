@@ -155,10 +155,4 @@ class InventoryController extends Controller
         abort_unless($request->user()->canAccessLaboratory($movement->laboratory_id), 403);
         abort_if($movement->reference_type !== null || ! in_array($movement->type->value, self::MANUAL_MOVEMENT_TYPES, true), 409, 'Mutasi otomatis harus dikelola dari transaksi sumbernya.');
     }
-
-    /** @return array<int, int> */
-    private function laboratoryIds(Request $request): array
-    {
-        return $request->user()->hasRole('super-admin') ? Laboratory::pluck('id')->map(fn ($id): int => (int) $id)->all() : $request->user()->laboratoryIds();
-    }
 }

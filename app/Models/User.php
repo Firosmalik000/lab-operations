@@ -95,4 +95,37 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         return $this->hasRole('super-admin') || in_array($laboratoryId, $this->laboratoryIds(), true);
     }
+
+    /** @return \Illuminate\Database\Eloquent\Collection<int, Laboratory> */
+    public function accessibleLaboratories(): \Illuminate\Database\Eloquent\Collection
+    {
+        $query = $this->hasRole('super-admin')
+            ? Laboratory::query()
+            : $this->laboratories();
+
+        return $query->where('laboratories.is_active', true)
+            ->orderBy('laboratories.name')
+            ->get(['laboratories.id', 'laboratories.code', 'laboratories.name']);
+    }
+
+    public function resolveActiveLaboratory(?int $sessionLaboratoryId = null): ?Laboratory
+    {
+        $available = $this->accessibleLaboratories();
+
+        if ($sessionLaboratoryId !== null) {
+            $fromSession = $available->firstWhere('id', $sessionLaboratoryId);
+            if ($fromSession !== null) {
+                return $fromSession;
+            }
+        }
+
+        if ($this->default_laboratory_id !== null) {
+            $fromDefault = $available->firstWhere('id', $this->default_laboratory_id);
+            if ($fromDefault !== null) {
+                return $fromDefault;
+            }
+        }
+
+        return $available->first();
+    }
 }

@@ -413,12 +413,12 @@ export default function Users({
     return (
         <>
             <Head title="User & Akses" />
-            <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
                 <PageHeading
                     title="User & Akses"
                     actions={
                         can.manage && (
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <Button
                                     variant="outline"
                                     onClick={() => setCreating(true)}
@@ -713,7 +713,10 @@ export default function Users({
                                         type="email"
                                         value={form.data.email}
                                         onChange={(e) =>
-                                            form.setData('email', e.target.value)
+                                            form.setData(
+                                                'email',
+                                                e.target.value,
+                                            )
                                         }
                                         placeholder="email@laboratorium.id"
                                         required
@@ -722,7 +725,8 @@ export default function Users({
                                 </div>
 
                                 <div className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
-                                    Kosongkan kata sandi jika tidak ingin mengubah kata sandi pengguna ini.
+                                    Kosongkan kata sandi jika tidak ingin
+                                    mengubah kata sandi pengguna ini.
                                 </div>
 
                                 <div className="grid gap-3 sm:grid-cols-2">

@@ -315,7 +315,7 @@ export default function CreateUsage({
             <Head title="Catat Penggunaan Bahan" />
             <form
                 onSubmit={submit}
-                className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 pb-28 sm:p-6 lg:p-8 lg:pb-8"
+                className="flex w-full flex-col gap-6 p-4 pb-28 sm:p-6 lg:p-8 lg:pb-8"
             >
                 <PageHeading
                     title={
@@ -648,7 +648,7 @@ export default function CreateUsage({
                     </CardContent>
                 </Card>
                 <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
-                    <div className="mx-auto flex max-w-5xl justify-end gap-3">
+                    <div className="flex w-full justify-end gap-3">
                         <Button
                             type="button"
                             variant="outline"
