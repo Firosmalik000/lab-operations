@@ -32,11 +32,14 @@ export default function AcceptInvitation({ invitation }: Props) {
 
             <form onSubmit={submit} className="flex flex-col gap-6">
                 <div className="grid gap-4 rounded-lg border bg-muted/30 p-4 text-sm">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-muted-foreground">
                             Peran Akses
                         </span>
-                        <Badge variant="secondary" className="capitalize">
+                        <Badge
+                            variant="secondary"
+                            className="max-w-full whitespace-normal capitalize"
+                        >
                             {invitation.role || 'Staff'}
                         </Badge>
                     </div>

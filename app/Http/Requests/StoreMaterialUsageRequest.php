@@ -3,7 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Item;
-use App\Models\Laboratory;
+use App\Models\Unit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -24,10 +24,10 @@ class StoreMaterialUsageRequest extends FormRequest
             'purpose' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'status' => ['sometimes', Rule::in(['DRAFT', 'SUBMITTED'])],
-            'items' => ['required', 'array', 'min:1', 'max:50'],
-            'items.*.item_id' => ['required', 'integer', 'distinct', 'exists:items,id'],
+            'items' => ['required', 'array', 'list', 'min:1', 'max:50'],
+            'items.*.item_id' => ['required', 'integer', 'distinct'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,2', 'max:999999999999.99'],
-            'items.*.unit_id' => ['required', 'integer', Rule::exists('units', 'id')->where('is_active', true)],
+            'items.*.unit_id' => ['required', 'integer'],
             'items.*.notes' => ['nullable', 'string', 'max:500'],
         ];
     }
@@ -40,11 +40,9 @@ class StoreMaterialUsageRequest extends FormRequest
             }
 
             $laboratoryId = (int) $this->input('laboratory_id');
-            if (! $this->user()?->canAccessLaboratory($laboratoryId)) {
+            if ($this->attributes->get('activeLab')?->id !== $laboratoryId) {
                 $validator->errors()->add('laboratory_id', 'Anda tidak memiliki akses ke laboratorium ini.');
-            }
 
-            if (! Laboratory::whereKey($laboratoryId)->where('is_active', true)->exists()) {
                 return;
             }
 
@@ -53,15 +51,19 @@ class StoreMaterialUsageRequest extends FormRequest
                 return;
             }
 
-            $ids = collect($lines)->pluck('item_id')->filter()->map(fn ($id): int => (int) $id);
+            $ids = collect($lines)->pluck('item_id')->map(fn ($id): int => (int) $id);
             $validItems = Item::active()
                 ->whereIn('id', $ids)
                 ->whereHas('laboratories', fn ($query) => $query->whereKey($laboratoryId))
                 ->get(['id', 'inventory_mode', 'default_unit_id'])
                 ->keyBy('id');
 
+            $units = Unit::whereIn('id', array_column($lines, 'unit_id'))->where('is_active', true)->pluck('id')->flip();
             foreach ($ids as $index => $id) {
                 $item = $validItems->get($id);
+                if (! $units->has((int) $this->input("items.$index.unit_id"))) {
+                    $validator->errors()->add("items.$index.unit_id", 'Satuan tidak aktif atau tidak ditemukan.');
+                }
                 if (! $item) {
                     $validator->errors()->add("items.$index.item_id", 'Item tidak aktif atau tidak dipetakan ke laboratorium terpilih.');
                 } elseif ($item->inventory_mode->value === 'STOCK' && (int) $this->input("items.$index.unit_id") !== (int) $item->default_unit_id) {

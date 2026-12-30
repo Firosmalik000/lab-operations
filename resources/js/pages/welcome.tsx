@@ -10,10 +10,10 @@ export default function Welcome() {
         <>
             <Head title="Portal Operasional Laboratorium" />
             <main className="min-h-dvh w-full bg-background text-foreground">
-                <div className="flex min-h-dvh w-full flex-col px-4 py-6 sm:px-6 lg:px-10">
+                <div className="mx-auto flex min-h-dvh w-full max-w-[100rem] flex-col px-4 py-6 wrap-anywhere sm:px-6 lg:px-10">
                     <header className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
-                            <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
                                 <FlaskConical
                                     className="size-5"
                                     aria-hidden="true"
@@ -49,7 +49,7 @@ export default function Welcome() {
                                 laporan, dan audit dalam satu ruang kerja dengan
                                 akses sesuai laboratorium.
                             </p>
-                            <div className="mt-8 flex flex-wrap gap-3">
+                            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                                 <Button asChild size="lg">
                                     <Link
                                         href={auth.user ? dashboard() : login()}

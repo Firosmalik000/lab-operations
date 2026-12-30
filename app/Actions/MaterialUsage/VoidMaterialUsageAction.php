@@ -29,19 +29,23 @@ class VoidMaterialUsageAction
                 ->where('reference_id', $usage->id)
                 ->where('type', StockMovementType::Usage->value)
                 ->get();
+            $reversals = [];
             foreach ($movements as $line) {
-                StockMovement::create([
+                $reversals[] = [
                     'item_id' => $line->item_id,
                     'laboratory_id' => $usage->laboratory_id,
-                    'type' => StockMovementType::Reversal,
-                    'quantity' => abs((float) $line->quantity),
+                    'type' => StockMovementType::Reversal->value,
+                    'quantity' => ltrim($line->quantity, '-'),
                     'unit_id' => $line->unit_id,
                     'storage_location_id' => $line->storage_location_id,
                     'reference_type' => MaterialUsage::class,
                     'reference_id' => $usage->id,
                     'notes' => "Pembatalan {$usage->number}: {$reason}",
                     'created_by' => $actor->id,
-                ]);
+                ];
+            }
+            if ($reversals !== []) {
+                StockMovement::insert($reversals);
             }
 
             $usage->update([

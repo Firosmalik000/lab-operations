@@ -1,6 +1,11 @@
+import type { Unit, Option } from '@/types/options';
 import { Head, useForm } from '@inertiajs/react';
+import {
+    MoreOptions,
+    type OptionsPage,
+} from '@/components/shared/more-options';
 import InputError from '@/components/input-error';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeading } from '@/components/shared/page-heading';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,15 +17,12 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-type Unit = { id: number; name: string; symbol: string };
 type Item = {
     id: number;
     code: string;
     name: string;
     default_unit: Unit | null;
-    laboratories: { id: number }[];
 };
-type Lab = { id: number; name: string };
 type Location = { id: number; laboratory_id: number | null; name: string };
 type Movement = {
     id: number;
@@ -46,8 +48,8 @@ export default function InventoryCreate({
     movement,
 }: {
     type: string;
-    laboratories: Lab[];
-    items: Item[];
+    laboratories: Option[];
+    items: OptionsPage<Item>;
     units: Unit[];
     locations: Location[];
     movement?: Movement;
@@ -86,7 +88,7 @@ export default function InventoryCreate({
                     <CardHeader>
                         <CardTitle>Detail Pergerakan</CardTitle>
                     </CardHeader>
-                    <CardContent className="grid gap-5 sm:grid-cols-2">
+                    <CardContent className="grid gap-5 @min-[34rem]/portal:grid-cols-2">
                         <div className="grid gap-2">
                             <Label>Laboratorium</Label>
                             <Select
@@ -130,7 +132,7 @@ export default function InventoryCreate({
                                         : ''
                                 }
                                 onValueChange={(v) => {
-                                    const item = items.find(
+                                    const item = items.data.find(
                                         (entry) => entry.id === Number(v),
                                     );
                                     form.setData((data) => ({
@@ -144,26 +146,21 @@ export default function InventoryCreate({
                                     <SelectValue placeholder="Pilih item" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {items
-                                        .filter(
-                                            (item) =>
-                                                form.data.laboratory_id &&
-                                                item.laboratories.some(
-                                                    (lab) =>
-                                                        lab.id ===
-                                                        form.data.laboratory_id,
-                                                ),
-                                        )
-                                        .map((item) => (
-                                            <SelectItem
-                                                key={item.id}
-                                                value={String(item.id)}
-                                            >
-                                                {item.name} ({item.code})
-                                            </SelectItem>
-                                        ))}
+                                    {items.data.map((item) => (
+                                        <SelectItem
+                                            key={item.id}
+                                            value={String(item.id)}
+                                        >
+                                            {item.name} ({item.code})
+                                        </SelectItem>
+                                    ))}
                                 </SelectContent>
                             </Select>
+                            <MoreOptions
+                                page={items}
+                                field="items"
+                                label="item"
+                            />
                             <InputError message={errors.item_id} />
                         </div>
                         <div className="grid gap-2">
@@ -216,7 +213,7 @@ export default function InventoryCreate({
                             </Select>
                             <InputError message={errors.unit_id} />
                         </div>
-                        <div className="grid gap-2 sm:col-span-2">
+                        <div className="col-span-full grid gap-2">
                             <Label>Lokasi Penyimpanan</Label>
                             <Select
                                 value={
@@ -256,7 +253,7 @@ export default function InventoryCreate({
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="grid gap-2 sm:col-span-2">
+                        <div className="col-span-full grid gap-2">
                             <Label htmlFor="movement-notes">
                                 Alasan / Catatan{' '}
                                 {type.startsWith('ADJUSTMENT') && '*'}
@@ -273,7 +270,7 @@ export default function InventoryCreate({
                         </div>
                     </CardContent>
                 </Card>
-                <div className="flex justify-end gap-3">
+                <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row sm:flex-wrap">
                     <Button
                         type="button"
                         variant="outline"

@@ -23,7 +23,9 @@ export function LaboratorySwitcher() {
         return (
             <div className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 bg-muted/40 px-2.5 text-xs font-medium text-foreground">
                 <FlaskConical className="size-3.5 text-primary" />
-                <span className="max-w-40 truncate">{current.name}</span>
+                <span className="max-w-[min(38vw,10rem)] truncate">
+                    {current.name}
+                </span>
             </div>
         );
     }
@@ -46,11 +48,13 @@ export function LaboratorySwitcher() {
                 <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 gap-1.5 px-2.5 text-xs font-medium"
+                    className="h-10 gap-1.5 px-2.5 text-xs font-medium sm:h-8"
                     aria-label="Pilih portal laboratorium"
                 >
                     <FlaskConical className="size-3.5 text-primary" />
-                    <span className="max-w-40 truncate">{current.name}</span>
+                    <span className="max-w-[min(38vw,10rem)] truncate">
+                        {current.name}
+                    </span>
                     <ChevronsUpDown className="size-3.5 text-muted-foreground" />
                 </Button>
             </DropdownMenuTrigger>

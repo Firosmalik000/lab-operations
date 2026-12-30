@@ -10,9 +10,9 @@ export function PageHeading({
     actions?: ReactNode;
 }) {
     return (
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="min-w-0">
-                <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                <h1 className="text-xl font-bold tracking-tight wrap-anywhere text-foreground sm:text-2xl">
                     {title}
                 </h1>
                 {description && (
@@ -22,7 +22,7 @@ export function PageHeading({
                 )}
             </div>
             {actions && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
                     {actions}
                 </div>
             )}

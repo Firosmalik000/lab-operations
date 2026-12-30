@@ -105,7 +105,7 @@ export function MonthlyMatrixView({
                 <CardHeader className="p-4 pb-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         {/* Tab Switcher Bahan vs Alat (seperti tab sheet Excel) */}
-                        <div className="flex items-center gap-1 rounded-lg border bg-muted/60 p-1">
+                        <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/60 p-1">
                             <button
                                 type="button"
                                 onClick={() =>
@@ -113,7 +113,7 @@ export function MonthlyMatrixView({
                                         matrix_category_group: 'bahan',
                                     })
                                 }
-                                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                className={`flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     matrix.category_group === 'bahan'
                                         ? 'bg-background text-foreground shadow-xs'
                                         : 'text-muted-foreground hover:text-foreground'
@@ -129,7 +129,7 @@ export function MonthlyMatrixView({
                                         matrix_category_group: 'alat',
                                     })
                                 }
-                                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                className={`flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     matrix.category_group === 'alat'
                                         ? 'bg-background text-foreground shadow-xs'
                                         : 'text-muted-foreground hover:text-foreground'
@@ -141,7 +141,7 @@ export function MonthlyMatrixView({
                         </div>
 
                         {/* Export & Actions */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 asChild
                                 size="sm"
@@ -167,7 +167,7 @@ export function MonthlyMatrixView({
                     </div>
                 </CardHeader>
 
-                <CardContent className="grid gap-3 border-t p-4 sm:grid-cols-3 lg:grid-cols-4">
+                <CardContent className="grid gap-3 border-t p-4 @min-[34rem]/portal:grid-cols-2 @min-[56rem]/portal:grid-cols-4">
                     {/* Lab Selector */}
                     <div>
                         <span className="text-xs font-medium text-muted-foreground">
@@ -273,10 +273,10 @@ export function MonthlyMatrixView({
                             : 'STOCK OPNAME BAHAN KIMIA'}
                     </h2>
                 </div>
-                <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-12">
-                    <div className="space-y-1.5 lg:col-span-6">
+                <div className="mt-3 grid grid-cols-1 gap-2 text-xs @min-[42rem]/portal:grid-cols-2">
+                    <div className="space-y-1.5 wrap-anywhere">
                         <div className="flex items-center">
-                            <span className="w-28 font-medium text-muted-foreground">
+                            <span className="w-28 shrink-0 font-medium text-muted-foreground">
                                 Lokasi
                             </span>
                             <span className="font-semibold text-foreground">
@@ -284,7 +284,7 @@ export function MonthlyMatrixView({
                             </span>
                         </div>
                         <div className="flex items-center">
-                            <span className="w-28 font-medium text-muted-foreground">
+                            <span className="w-28 shrink-0 font-medium text-muted-foreground">
                                 Tanggal S.O
                             </span>
                             <span className="font-semibold text-foreground">
@@ -293,10 +293,10 @@ export function MonthlyMatrixView({
                             </span>
                         </div>
                     </div>
-                    <div className="space-y-1.5 lg:col-span-6">
+                    <div className="space-y-1.5 wrap-anywhere">
                         <div className="flex flex-wrap items-center justify-between sm:justify-start sm:gap-4">
                             <div className="flex items-center">
-                                <span className="w-28 font-medium text-muted-foreground">
+                                <span className="w-28 shrink-0 font-medium text-muted-foreground">
                                     Nama Petugas
                                 </span>
                                 <span className="font-semibold text-foreground">
@@ -309,7 +309,7 @@ export function MonthlyMatrixView({
                         </div>
                         <div className="flex flex-wrap items-center justify-between sm:justify-start sm:gap-4">
                             <div className="flex items-center">
-                                <span className="w-28 font-medium text-muted-foreground">
+                                <span className="w-28 shrink-0 font-medium text-muted-foreground">
                                     Disetujui Oleh
                                 </span>
                                 <span className="font-semibold text-foreground">
@@ -330,7 +330,12 @@ export function MonthlyMatrixView({
 
             {/* Spreadsheet Matrix Table */}
             <div className="overflow-hidden rounded-xl border border-slate-300 bg-card shadow-sm dark:border-slate-700">
-                <div className="max-h-[680px] overflow-x-auto">
+                <div
+                    role="region"
+                    aria-label="Matriks bulanan, geser untuk melihat tanggal lainnya"
+                    tabIndex={0}
+                    className="max-h-[min(70dvh,680px)] overflow-auto overscroll-contain"
+                >
                     <table className="w-full border-collapse border border-slate-300 text-left text-xs dark:border-slate-700">
                         <thead className="sticky top-0 z-20 bg-[#1b365d] font-semibold text-white">
                             <tr className="border-b border-slate-400/30">
@@ -354,7 +359,7 @@ export function MonthlyMatrixView({
                                 </th>
                                 <th
                                     rowSpan={2}
-                                    className="sticky left-0 z-30 min-w-[220px] border-r border-slate-400/30 bg-[#1b365d] px-3 py-2 text-white"
+                                    className="sticky left-0 z-30 max-w-32 min-w-28 border-r border-slate-400/30 bg-[#1b365d] px-3 py-2 text-white @min-[40rem]/portal:max-w-60 @min-[40rem]/portal:min-w-48"
                                 >
                                     Nama Bahan
                                 </th>
@@ -464,7 +469,7 @@ export function MonthlyMatrixView({
                                             <td className="border-r border-slate-200 px-2.5 py-1 font-mono whitespace-nowrap text-foreground dark:border-slate-800">
                                                 {row.code}
                                             </td>
-                                            <td className="sticky left-0 z-10 border-r border-slate-200 bg-inherit px-3 py-1 font-medium whitespace-nowrap dark:border-slate-800">
+                                            <td className="sticky left-0 z-10 max-w-32 border-r border-slate-200 bg-inherit px-3 py-1 font-medium wrap-anywhere whitespace-normal @min-[40rem]/portal:max-w-60 dark:border-slate-800">
                                                 <span>{row.name}</span>
                                                 {row.is_expired && (
                                                     <span className="ml-2 inline-flex items-center text-[10px] font-bold text-rose-600 dark:text-rose-400">
@@ -537,7 +542,7 @@ export function MonthlyMatrixView({
 
                 {/* Footer Legend matching Excel */}
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t bg-muted/30 p-3 text-xs text-muted-foreground">
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-4">
                         <div className="flex items-center gap-1.5">
                             <span className="size-3 rounded-xs border border-rose-500 bg-rose-500/40" />
                             <span>Reagen Expired / Kadaluarsa</span>

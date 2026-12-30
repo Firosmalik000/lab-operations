@@ -3,9 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Enums\MaterialUsageStatus;
-use App\Models\Laboratory;
 use App\Models\MaterialUsage;
-use Carbon\Carbon;
+use App\Models\StockMovement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -21,82 +20,53 @@ class DashboardController extends Controller
         $today = today();
         $yesterday = today()->subDay();
 
-        // 1. Base today & yesterday usage query
-        $todayUsages = MaterialUsage::query()->visibleTo($user)
-            ->whereIn('laboratory_id', $labIds)
-            ->whereDate('usage_date', $today)
-            ->where('status', '!=', MaterialUsageStatus::Voided->value);
+        // One weekly aggregate feeds both the KPI cards and the trend graph.
+        $daily = DB::table('material_usages as usage_header')
+            ->leftJoin('material_usage_items as usage_lines', 'usage_lines.material_usage_id', '=', 'usage_header.id')
+            ->whereIn('usage_header.laboratory_id', $labIds)
+            ->where('usage_header.usage_date', '>=', $today->copy()->subDays(6)->toDateString())
+            ->where('usage_header.usage_date', '<', $today->copy()->addDay()->toDateString())
+            ->where('usage_header.status', '!=', MaterialUsageStatus::Voided->value)
+            ->selectRaw('usage_header.usage_date, COUNT(DISTINCT usage_header.id) as transactions,
+                COUNT(DISTINCT CASE WHEN usage_header.created_by = ? THEN usage_header.id END) as mine,
+                COUNT(usage_lines.id) as lines, SUM(usage_lines.quantity) as total_qty', [$user->id])
+            ->groupBy('usage_header.usage_date')->get()
+            ->keyBy(fn ($row) => substr($row->usage_date, 0, 10));
+        $current = $daily->get($today->toDateString());
+        $previous = $daily->get($yesterday->toDateString());
+        $txToday = (int) ($current->transactions ?? 0);
+        $txYesterday = (int) ($previous->transactions ?? 0);
+        $itemsToday = (int) ($current->lines ?? 0);
+        $itemsYesterday = (int) ($previous->lines ?? 0);
+        $myTxToday = (int) ($current->mine ?? 0);
+        $myTxYesterday = (int) ($previous->mine ?? 0);
 
-        $yesterdayUsages = MaterialUsage::query()->visibleTo($user)
-            ->whereIn('laboratory_id', $labIds)
-            ->whereDate('usage_date', $yesterday)
-            ->where('status', '!=', MaterialUsageStatus::Voided->value);
-
-        $txToday = (clone $todayUsages)->count();
-        $txYesterday = (clone $yesterdayUsages)->count();
-
-        $itemsToday = (clone $todayUsages)->withCount('items')->get()->sum('items_count');
-        $itemsYesterday = (clone $yesterdayUsages)->withCount('items')->get()->sum('items_count');
-
-        $myTxToday = (clone $todayUsages)->where('created_by', $user->id)->count();
-        $myTxYesterday = (clone $yesterdayUsages)->where('created_by', $user->id)->count();
-
-        // 2. Low stock calculation with comparison/status
-        $lowStockQuery = DB::table('item_laboratory')
-            ->join('items', 'items.id', '=', 'item_laboratory.item_id')
-            ->join('laboratories', 'laboratories.id', '=', 'item_laboratory.laboratory_id')
-            ->join('units', 'units.id', '=', 'items.default_unit_id')
-            ->leftJoin('stock_movements', function ($join): void {
-                $join->on('stock_movements.item_id', '=', 'items.id')
-                    ->on('stock_movements.laboratory_id', '=', 'laboratories.id')
-                    ->on('stock_movements.unit_id', '=', 'units.id');
-            })
-            ->selectRaw('items.id, laboratories.id as laboratory_id, items.minimum_stock, COALESCE(SUM(stock_movements.quantity), 0) as balance')
-            ->where('items.inventory_mode', 'STOCK')
+        $balances = StockMovement::balances($labIds)
             ->whereNotNull('items.minimum_stock')
-            ->whereIn('laboratories.id', $labIds)
+            ->selectRaw('items.minimum_stock, COALESCE(SUM(stock_movements.quantity), 0) as balance')
             ->groupBy('items.id', 'laboratories.id', 'items.minimum_stock');
+        $stock = DB::query()->fromSub($balances, 'balances')
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN balance <= minimum_stock THEN 1 ELSE 0 END) as low_count,
+                SUM(CASE WHEN balance <= 0 THEN 1 ELSE 0 END) as empty_count')->first();
+        $lowStockCount = (int) $stock->low_count;
+        $safeStockCount = (int) $stock->total - $lowStockCount;
+        $outOfStockCount = (int) $stock->empty_count;
 
-        $stockBalances = (clone $lowStockQuery)->get();
-        $lowStockCount = $stockBalances->filter(fn ($row) => $row->balance <= $row->minimum_stock)->count();
-        $safeStockCount = $stockBalances->filter(fn ($row) => $row->balance > $row->minimum_stock)->count();
-        $outOfStockCount = $stockBalances->filter(fn ($row) => $row->balance <= 0)->count();
-
-        // 3. Trends (Last 7 Days Usage & Stock Movement)
-        $sevenDaysAgo = today()->subDays(6);
         $trendDaily = [];
-        $dailyRaw = MaterialUsage::query()->visibleTo($user)
-            ->whereIn('laboratory_id', $labIds)
-            ->where('status', '!=', MaterialUsageStatus::Voided->value)
-            ->whereBetween('usage_date', [$sevenDaysAgo->toDateString(), $today->toDateString()])
-            ->selectRaw('usage_date, count(*) as tx_count')
-            ->groupBy('usage_date')
-            ->pluck('tx_count', 'usage_date')
-            ->all();
-
-        $dailyItemsRaw = DB::table('material_usage_items')
-            ->join('material_usages', 'material_usages.id', '=', 'material_usage_items.material_usage_id')
-            ->whereIn('material_usages.laboratory_id', $labIds)
-            ->where('material_usages.status', '!=', MaterialUsageStatus::Voided->value)
-            ->whereBetween('material_usages.usage_date', [$sevenDaysAgo->toDateString(), $today->toDateString()])
-            ->selectRaw('material_usages.usage_date, sum(material_usage_items.quantity) as total_qty')
-            ->groupBy('material_usages.usage_date')
-            ->pluck('total_qty', 'usage_date')
-            ->all();
-
         for ($i = 6; $i >= 0; $i--) {
             $d = today()->subDays($i);
+            $d->locale('id');
             $dateStr = $d->toDateString();
             $trendDaily[] = [
                 'date' => $dateStr,
-                'day' => $d->locale('id')->translatedFormat('D'),
+                'day' => $d->translatedFormat('D'),
                 'label' => $d->format('d M'),
-                'transactions' => (int) ($dailyRaw[$dateStr] ?? 0),
-                'quantity' => round((float) ($dailyItemsRaw[$dateStr] ?? 0), 1),
+                'transactions' => (int) ($daily[$dateStr]->transactions ?? 0),
+                'quantity' => round((float) ($daily[$dateStr]->total_qty ?? 0), 1),
             ];
         }
 
-        // 4. Status distribution for doughnut chart
+        // Status distribution for doughnut chart
         $statusCounts = MaterialUsage::query()->visibleTo($user)
             ->whereIn('laboratory_id', $labIds)
             ->selectRaw('status, count(*) as count')
@@ -130,10 +100,10 @@ class DashboardController extends Controller
             'safe' => $safeStockCount,
             'low' => $lowStockCount - $outOfStockCount,
             'empty' => $outOfStockCount,
-            'total' => count($stockBalances),
+            'total' => (int) $stock->total,
         ];
 
-        // 6. Recent usage activities
+        // Recent usage activities
         $recent = MaterialUsage::query()->visibleTo($user)
             ->whereIn('laboratory_id', $labIds)
             ->with(['laboratory:id,name', 'creator:id,name'])

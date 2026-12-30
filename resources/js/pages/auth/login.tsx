@@ -51,12 +51,12 @@ export default function Login({ status, canResetPassword }: Props) {
                             </div>
 
                             <div className="grid gap-2">
-                                <div className="flex items-center">
+                                <div className="flex flex-wrap items-center gap-2">
                                     <Label htmlFor="password">Kata sandi</Label>
                                     {canResetPassword && (
                                         <TextLink
                                             href={request()}
-                                            className="ml-auto text-sm"
+                                            className="ml-auto py-1 text-sm"
                                             tabIndex={5}
                                         >
                                             Lupa kata sandi?

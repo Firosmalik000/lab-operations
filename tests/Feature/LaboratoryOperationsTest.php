@@ -14,9 +14,13 @@ use App\Models\Role;
 use App\Models\StockMovement;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\MonthlyUsageMatrixService;
 use Database\Seeders\AuthorizationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx;
 use Tests\TestCase;
 
 class LaboratoryOperationsTest extends TestCase
@@ -48,6 +52,113 @@ class LaboratoryOperationsTest extends TestCase
         $this->staff = User::factory()->create(['default_laboratory_id' => $this->laboratory->id]);
         $this->staff->roles()->attach(Role::where('name', 'staff')->firstOrFail());
         $this->staff->laboratories()->attach($this->laboratory);
+    }
+
+    public function test_operational_pages_have_bounded_queries(): void
+    {
+        $this->staff->roles()->attach(Role::whereName('super-admin')->firstOrFail());
+        $this->actingAs($this->staff);
+        $limits = [
+            '/dashboard' => 9,
+            '/material-usages' => 7,
+            '/material-usages?view=matrix' => 9,
+            '/inventory/stock' => 5,
+            '/inventory/movements' => 9,
+            '/inventory/create' => 7,
+            '/reports?type=usage' => 8,
+            '/reports?type=current-stock' => 8,
+            '/master/items' => 13,
+            '/administration/users' => 11,
+            '/administration/roles' => 6,
+            '/administration/audit' => 6,
+        ];
+
+        $baseline = [];
+        foreach ([1, 12] as $size) {
+            $items = array_map(fn ($i) => $this->item("PAGE-$size-$i", InventoryMode::Stock), range(1, $size));
+            $data = $this->payload($items);
+            $data['usage_date'] = today()->toDateString();
+            $this->post('/material-usages', $data)->assertSessionHasNoErrors();
+            foreach ($limits as $uri => $limit) {
+                $this->actingAs($this->staff->fresh());
+                $count = $this->countQueries(fn () => $this->get($uri)->assertOk());
+                $baseline[$uri] ??= $count;
+                $this->assertLessThanOrEqual($baseline[$uri], $count, "Query count grew for $uri");
+                $this->assertLessThanOrEqual($limit, $count, "$uri with $size lines");
+            }
+        }
+    }
+
+    public function test_matrix_approver_prioritizes_active_local_roles(): void
+    {
+        $make = function (string $role, Laboratory $lab) {
+            $user = User::factory()->create(['default_laboratory_id' => $lab->id]);
+            $user->roles()->attach(Role::whereName($role)->firstOrFail());
+
+            return $user;
+        };
+        $make('super-admin', $this->otherLaboratory);
+        $make('supervisor', $this->otherLaboratory);
+        $admin = $make('lab-admin', $this->laboratory);
+        $service = app(MonthlyUsageMatrixService::class);
+        $this->assertSame($admin->name, $service->resolveApprover($this->laboratory)['name']);
+        $supervisor = $make('supervisor', $this->otherLaboratory);
+        $supervisor->laboratories()->attach($this->laboratory);
+        $this->assertSame($supervisor->name, $service->resolveApprover($this->laboratory)['name']);
+        $supervisor->update(['is_active' => false]);
+        $this->assertSame($admin->name, $service->resolveApprover($this->laboratory)['name']);
+    }
+
+    public function test_dashboard_counts_headers_and_lines_separately_and_includes_today(): void
+    {
+        $data = $this->payload([$this->item('ONE', InventoryMode::None), $this->item('TWO', InventoryMode::None)]);
+        $today = today()->toDateString();
+        $data['usage_date'] = $today;
+        $this->actingAs($this->staff)->post('/material-usages', $data)->assertSessionHasNoErrors();
+        $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+            ->where('metrics.transactions_today', 1)
+            ->where('metrics.my_transactions_today', 1)
+            ->where('metrics.items_today', 2)
+            ->where('charts.trend.6.transactions', 1)
+            ->where('charts.trend.6.quantity', 4));
+
+        $this->staff->roles()->attach(Role::whereName('supervisor')->firstOrFail());
+        $this->actingAs($this->staff->fresh())->get("/reports?type=usage&date_from=$today&date_to=$today")
+            ->assertInertia(fn (Assert $page) => $page->has('rows.data', 2));
+    }
+
+    public function test_stock_submission_query_count_is_bounded(): void
+    {
+        $items = array_map(fn ($i) => $this->item("BATCH-$i", InventoryMode::Stock), range(1, 50));
+        $this->actingAs($this->staff);
+        $count = $this->countQueries(fn () => $this->post('/material-usages', $this->payload($items))->assertSessionHasNoErrors());
+        $this->assertLessThanOrEqual(25, $count);
+        $this->assertDatabaseCount('stock_movements', 50);
+        $this->assertDatabaseCount('material_usage_items', 50);
+    }
+
+    public function test_report_option_pages_keep_selected_item_and_load_more(): void
+    {
+        $this->staff->roles()->attach(Role::whereName('supervisor')->firstOrFail());
+        foreach (range(1, 51) as $id) {
+            $item = $this->item("OPT-$id", InventoryMode::None);
+        }
+        $url = '/reports?item_id='.$item->id;
+        $this->actingAs($this->staff)->get($url)->assertInertia(fn (Assert $page) => $page
+            ->has('items.data', 50)->where('items.data.0.id', $item->id));
+        $this->actingAs($this->staff->fresh());
+        $count = $this->countQueries(function () use ($url): void {
+            $this->get($url, [
+                'X-Inertia' => 'true',
+                'X-Inertia-Version' => Inertia::getVersion(),
+                'X-Inertia-Partial-Component' => 'reports/index',
+                'X-Inertia-Partial-Data' => 'items',
+                'X-Options-Page' => '2',
+            ])->assertOk()->assertJsonCount(1, 'props.items.data')
+                ->assertJsonPath('props.items.next_page_url', null)
+                ->assertJsonMissingPath('props.rows');
+        });
+        $this->assertLessThanOrEqual(5, $count);
     }
 
     public function test_guest_cannot_access_authenticated_application(): void
@@ -132,12 +243,20 @@ class LaboratoryOperationsTest extends TestCase
             'unit_id' => $this->unit->id,
         ]);
 
+        foreach (['OPENING' => 39, 'USAGE' => -25, 'ADJUSTMENT_OUT' => -4] as $type => $quantity) {
+            StockMovement::create([
+                'item_id' => $mediaItem->id, 'laboratory_id' => $this->laboratory->id,
+                'unit_id' => $this->unit->id, 'type' => $type, 'quantity' => $quantity,
+                'created_by' => $this->staff->id, 'created_at' => '2026-09-10',
+            ]);
+        }
+
         // Access matrix view
         $response = $this->actingAs($this->staff)->get('/material-usages?view=matrix&matrix_laboratory_id='.$this->laboratory->id.'&matrix_year=2026&matrix_month=9&matrix_category_group=bahan')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('material-usage/index')
-                ->has('matrixData')
+                ->where('usages', null)->has('matrixData')->where('matrixData.rows.0.stock_akhir', 10)
                 ->where('matrixData.period.month', 9)
                 ->where('matrixData.period.year', 2026)
                 ->where('matrixData.laboratory.id', $this->laboratory->id)
@@ -151,10 +270,25 @@ class LaboratoryOperationsTest extends TestCase
         $this->assertStringContainsString('STOCK OPNAME BAHAN KIMIA', $exportCsv->streamedContent());
         $this->assertStringContainsString('MEDIA-01', $exportCsv->streamedContent());
 
-        // Access matrix export XLSX (default)
-        $this->actingAs($this->staff)->get('/material-usages/export-monthly?laboratory_id='.$this->laboratory->id.'&year=2026&month=9&category_group=bahan')
+        // Verify the actual streamed workbook, not just the response headers.
+        $xlsx = $this->actingAs($this->staff)->get('/material-usages/export-monthly?laboratory_id='.$this->laboratory->id.'&year=2026&month=9&category_group=bahan')
             ->assertOk()
             ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $file = tmpfile();
+        $this->assertIsResource($file);
+        try {
+            fwrite($file, $xlsx->streamedContent());
+            fflush($file);
+            $book = (new Xlsx)->load(stream_get_meta_data($file)['uri']);
+            $sheet = $book->getActiveSheet();
+            $this->assertSame('MEDIA-01', $sheet->getCell('C10')->getValue());
+            $this->assertEquals(25, $sheet->getCell('R10')->getValue());
+            $this->assertEquals(10, $sheet->getCell('AN10')->getValue());
+            $book->disconnectWorksheets();
+        } finally {
+            fclose($file);
+        }
 
         // Access transactions export CSV with date range
         $txExport = $this->actingAs($this->staff)->get('/material-usages/export?date_from=2026-09-01&date_to=2026-09-30&laboratory_id='.$this->laboratory->id)
@@ -200,6 +334,12 @@ class LaboratoryOperationsTest extends TestCase
 
     public function test_inactive_or_unmapped_item_and_invalid_values_are_rejected(): void
     {
+        $invalid = $this->payload([$this->item('ZERO', InventoryMode::None)]);
+        $invalid['items'][0]['item_id'] = 0;
+        $invalid['items'][0]['unit_id'] = 0;
+        $this->actingAs($this->staff)->post('/material-usages', $invalid)
+            ->assertSessionHasErrors(['items.0.item_id', 'items.0.unit_id']);
+
         $inactive = $this->item('INACTIVE', InventoryMode::None, false);
         $unmapped = $this->item('UNMAPPED', InventoryMode::None, true, false);
 
@@ -215,6 +355,8 @@ class LaboratoryOperationsTest extends TestCase
         $inventoryAdmin = User::factory()->create();
         $inventoryAdmin->roles()->attach(Role::where('name', 'inventory-admin')->firstOrFail());
         $inventoryAdmin->laboratories()->attach($this->laboratory);
+        $this->actingAs($inventoryAdmin)->get('/inventory/create')->assertInertia(fn (Assert $page) => $page
+            ->where('items.data.0.id', $item->id)->where('items.data.0.default_unit.id', $this->unit->id));
         $base = ['item_id' => $item->id, 'laboratory_id' => $this->laboratory->id, 'unit_id' => $this->unit->id, 'quantity' => 10];
 
         $this->actingAs($inventoryAdmin)->post('/inventory/movements', $base + ['type' => 'OPENING'])->assertRedirect();
@@ -456,6 +598,7 @@ class LaboratoryOperationsTest extends TestCase
         $admin->roles()->attach(Role::where('name', 'super-admin')->firstOrFail());
         $admin->laboratories()->attach($this->laboratory);
         $payload = [
+            'name' => $admin->name, 'email' => $admin->email,
             'role_ids' => [Role::where('name', 'staff')->value('id')],
             'laboratory_ids' => [$this->laboratory->id], 'default_laboratory_id' => $this->laboratory->id, 'is_active' => false,
         ];
@@ -463,6 +606,13 @@ class LaboratoryOperationsTest extends TestCase
         $this->actingAs($admin)->put("/administration/users/{$admin->id}", $payload)->assertSessionHasErrors('role_ids');
         $this->assertTrue($admin->fresh()->is_active);
         $this->assertTrue($admin->fresh()->hasRole('super-admin'));
+    }
+
+    public function test_last_admin_cannot_delete_own_profile(): void
+    {
+        $this->staff->roles()->attach(Role::whereName('super-admin')->firstOrFail());
+        $this->actingAs($this->staff)->delete('/settings/profile', ['password' => 'password'])->assertSessionHasErrors('password');
+        $this->assertAuthenticatedAs($this->staff);
     }
 
     public function test_inactive_user_cannot_log_in(): void
@@ -532,7 +682,10 @@ class LaboratoryOperationsTest extends TestCase
             'created_by' => $admin->id,
         ]);
 
-        $this->actingAs($admin)->delete("/material-usages/{$draft->id}")->assertSessionHas('success');
+        $this->actingAs($admin)->withSession(['active_laboratory_id' => $this->otherLaboratory->id])
+            ->delete("/material-usages/{$draft->id}")->assertForbidden();
+        $this->post('/active-laboratory', ['laboratory_id' => $this->laboratory->id])->assertSessionHas('success');
+        $this->delete("/material-usages/{$draft->id}")->assertSessionHas('success');
         $this->assertDatabaseMissing('material_usages', ['id' => $draft->id]);
 
         $submitted = $this->usage($this->laboratory, 'SUB-001');
@@ -791,6 +944,21 @@ class LaboratoryOperationsTest extends TestCase
             ->assertSessionHas('error');
 
         $this->assertDatabaseHas('units', ['id' => $usageUnit->id]);
+    }
+
+    private function countQueries(\Closure $request): int
+    {
+        $db = DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $request();
+
+            return count($db->getQueryLog());
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
     }
 
     private function item(string $code, InventoryMode $mode, bool $active = true, bool $mapped = true): Item

@@ -45,7 +45,7 @@ class ItemController extends Controller
         $direction = $request->input('direction') === 'desc' ? 'desc' : 'asc';
 
         return Inertia::render('master/items', [
-            'items' => $query->orderBy($sort, $direction)->paginate(15)->withQueryString(),
+            'items' => $query->orderBy($sort, $direction)->orderBy('id')->paginate(15)->withQueryString(),
             'filters' => $request->only(['search', 'item_type_id', 'category_id', 'inventory_mode', 'active', 'sort', 'direction']),
             'editingItem' => $editingItem,
             'returnTo' => $request->query('return_to') === 'stock' ? 'stock' : null,
@@ -138,7 +138,7 @@ class ItemController extends Controller
     {
         return [
             'itemTypes' => ItemType::orderBy('name')->get(['id', 'name']),
-            'categories' => ItemCategory::with('itemType:id,name')->orderBy('name')->get(['id', 'name', 'item_type_id']),
+            'categories' => ItemCategory::orderBy('name')->get(['id', 'name', 'item_type_id']),
             'units' => Unit::orderBy('name')->get(['id', 'name', 'symbol']),
             'laboratories' => Laboratory::when(! $request->user()->hasRole('super-admin'), fn ($query) => $query->whereIn('id', $request->user()->laboratoryIds()))->orderBy('name')->get(['id', 'name']),
             'inventoryModes' => collect(InventoryMode::cases())->map(fn ($case) => ['value' => $case->value, 'label' => $case->value]),

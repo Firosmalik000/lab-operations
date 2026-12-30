@@ -3,6 +3,7 @@
 use App\Models\User;
 
 return [
+    'bootstrap_password' => env('LAB_ADMIN_INITIAL_PASSWORD'),
 
     /*
     |--------------------------------------------------------------------------

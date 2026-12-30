@@ -1,9 +1,8 @@
 import { Link } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
+import type { PaginationLink } from '@/types/pagination';
 
-type LinkItem = { url: string | null; label: string; active: boolean };
-
-export function Pagination({ links }: { links: LinkItem[] }) {
+export function Pagination({ links }: { links: PaginationLink[] }) {
     if (links.length <= 3) return null;
     return (
         <nav
@@ -15,6 +14,8 @@ export function Pagination({ links }: { links: LinkItem[] }) {
                     key={`${link.label}-${index}`}
                     asChild={Boolean(link.url)}
                     variant={link.active ? 'default' : 'outline'}
+                    aria-current={link.active ? 'page' : undefined}
+                    className="min-h-10 min-w-10 sm:min-h-8 sm:min-w-8"
                     size="sm"
                     disabled={!link.url}
                 >

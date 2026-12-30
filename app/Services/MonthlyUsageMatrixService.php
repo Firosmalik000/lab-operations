@@ -5,9 +5,11 @@ namespace App\Services;
 use App\Models\Item;
 use App\Models\Laboratory;
 use App\Models\User;
+use App\Support\Csv;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -51,13 +53,16 @@ class MonthlyUsageMatrixService
         // Determine item types to include
         $types = self::TYPE_GROUPS[$categoryGroup] ?? self::TYPE_GROUPS['bahan'];
 
-        $items = Item::query()
-            ->whereHas('laboratories', fn ($q) => $q->where('laboratories.id', $laboratoryId))
-            ->whereHas('itemType', fn ($q) => $q->whereIn('name', $types))
-            ->with(['defaultUnit:id,name,symbol', 'itemType:id,name', 'category:id,name'])
-            ->active()
-            ->orderBy('name')
-            ->get();
+        $items = DB::table('item_laboratory as mapping')
+            ->join('items as i', 'i.id', '=', 'mapping.item_id')
+            ->join('item_types as t', 't.id', '=', 'i.item_type_id')
+            ->leftJoin('units as u', 'u.id', '=', 'i.default_unit_id')
+            ->leftJoin('item_categories as c', 'c.id', '=', 'i.category_id')
+            ->where('mapping.laboratory_id', $laboratoryId)
+            ->where('i.is_active', true)
+            ->whereIn('t.name', $types)
+            ->orderBy('i.name')->orderBy('i.id')
+            ->get(['i.id', 'i.name', 'i.code', 'i.notes', 'i.minimum_stock', 't.name as type', 'c.name as category', 'u.symbol as unit']);
 
         $itemIds = $items->pluck('id')->all();
 
@@ -66,39 +71,32 @@ class MonthlyUsageMatrixService
             ->join('material_usages', 'material_usages.id', '=', 'material_usage_items.material_usage_id')
             ->where('material_usages.laboratory_id', $laboratoryId)
             ->where('material_usages.status', 'SUBMITTED')
-            ->whereIn('material_usage_items.item_id', $itemIds)
-            ->whereBetween('material_usages.usage_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereIntegerInRaw('material_usage_items.item_id', $itemIds)
+            ->where('material_usages.usage_date', '>=', $startDate->toDateString())
+            ->where('material_usages.usage_date', '<', $endDate->copy()->addDay()->toDateString())
             ->select([
                 'material_usage_items.item_id',
                 'material_usages.usage_date',
                 DB::raw('SUM(material_usage_items.quantity) as qty'),
             ])
             ->groupBy('material_usage_items.item_id', 'material_usages.usage_date')
-            ->get();
+            ->cursor();
 
         $usageMatrix = [];
         foreach ($dailyUsages as $row) {
-            $day = (int) Carbon::parse($row->usage_date)->format('j');
+            $day = (int) substr($row->usage_date, 8, 2);
             $usageMatrix[$row->item_id][$day] = (float) $row->qty;
         }
 
-        // 2. Stock movements for calculating opening balance and incoming stock
-        $priorMovements = DB::table('stock_movements')
-            ->where('laboratory_id', $laboratoryId)
-            ->whereIn('item_id', $itemIds)
-            ->where('created_at', '<', $startDate->toDateTimeString())
-            ->select(['item_id', DB::raw('SUM(quantity) as balance')])
-            ->groupBy('item_id')
-            ->pluck('balance', 'item_id');
-
-        $incomingMovements = DB::table('stock_movements')
-            ->where('laboratory_id', $laboratoryId)
-            ->whereIn('item_id', $itemIds)
-            ->whereBetween('created_at', [$startDate->toDateTimeString(), $endDate->endOfDay()->toDateTimeString()])
-            ->whereIn('type', ['OPENING', 'RECEIVING', 'ADJUSTMENT_IN'])
-            ->select(['item_id', DB::raw('SUM(quantity) as incoming')])
-            ->groupBy('item_id')
-            ->pluck('incoming', 'item_id');
+        // Stock follows the posting date, including corrections and reversals.
+        $balances = DB::table('stock_movements as m')
+            ->join('items as i', 'i.id', '=', 'm.item_id')
+            ->whereColumn('m.unit_id', 'i.default_unit_id')
+            ->where('m.laboratory_id', $laboratoryId)
+            ->whereIntegerInRaw('m.item_id', $itemIds)
+            ->where('m.created_at', '<', $startDate->copy()->addMonth())
+            ->selectRaw('m.item_id, SUM(m.quantity) as closing, SUM(CASE WHEN m.created_at < ? OR m.quantity > 0 THEN m.quantity ELSE 0 END) as incoming', [$startDate])
+            ->groupBy('m.item_id')->get()->keyBy('item_id');
 
         $rows = [];
         $totalMonthlyOut = 0;
@@ -113,19 +111,11 @@ class MonthlyUsageMatrixService
                 $totalOut += $qty;
             }
 
-            $priorBalance = (float) ($priorMovements[$item->id] ?? 0);
-            $incoming = (float) ($incomingMovements[$item->id] ?? 0);
-            $totalIn = $priorBalance + $incoming;
-
-            // If no prior stock movement exists yet for this item, default total masuk to baseline or totalOut
-            if ($totalIn <= 0 && $totalOut > 0) {
-                $totalIn = $totalOut;
-            }
-
-            $stockAkhir = max(0, $totalIn - $totalOut);
+            $totalIn = (float) ($balances[$item->id]->incoming ?? 0);
+            $stockAkhir = (float) ($balances[$item->id]->closing ?? 0);
             $stockFisik = $stockAkhir; // Default aligned with book stock
             $minStock = (float) ($item->minimum_stock ?? 0);
-            $status = ($stockAkhir < $minStock && $minStock > 0) ? 'KRITIS' : 'AMAN';
+            $status = ($stockAkhir <= $minStock) ? 'KRITIS' : 'AMAN';
 
             $totalMonthlyOut += $totalOut;
 
@@ -134,9 +124,9 @@ class MonthlyUsageMatrixService
                 'id' => $item->id,
                 'code' => $item->code,
                 'name' => $item->name,
-                'type' => $item->itemType?->name ?? '—',
-                'category' => $item->category?->name ?? '—',
-                'unit' => $item->defaultUnit?->symbol ?? '—',
+                'type' => $item->type ?? '—',
+                'category' => $item->category ?? '—',
+                'unit' => $item->unit ?? '—',
                 'notes' => $item->notes,
                 'total_masuk' => round($totalIn, 2),
                 'daily' => $itemDaily,
@@ -149,7 +139,8 @@ class MonthlyUsageMatrixService
             ];
         }
 
-        $monthName = Carbon::create($year, $month, 1)->locale('id')->translatedFormat('F');
+        $startDate->locale('id');
+        $monthName = $startDate->translatedFormat('F');
 
         $officerName = $this->resolveOfficerNames($laboratoryId, $startDate, $endDate, $user);
         $approver = $this->resolveApprover($laboratory);
@@ -193,7 +184,8 @@ class MonthlyUsageMatrixService
             ->join('users', 'users.id', '=', 'material_usages.created_by')
             ->where('material_usages.laboratory_id', $laboratoryId)
             ->where('material_usages.status', 'SUBMITTED')
-            ->whereBetween('material_usages.usage_date', [$startDate->toDateString(), $endDate->toDateString()])
+            ->where('material_usages.usage_date', '>=', $startDate->toDateString())
+            ->where('material_usages.usage_date', '<', $endDate->copy()->addDay()->toDateString())
             ->select('users.name')
             ->distinct()
             ->orderBy('users.name')
@@ -218,66 +210,21 @@ class MonthlyUsageMatrixService
      */
     public function resolveApprover(Laboratory $laboratory): array
     {
-        $labTitle = 'Penyelia Lab. '.$laboratory->name;
+        $name = DB::table('users as u')
+            ->join('role_user as ru', 'ru.user_id', '=', 'u.id')
+            ->join('roles as r', 'r.id', '=', 'ru.role_id')
+            ->leftJoin('laboratory_user as lu', fn ($join) => $join->on('lu.user_id', '=', 'u.id')
+                ->where('lu.laboratory_id', $laboratory->id))
+            ->where('u.is_active', true)
+            ->whereIn('r.name', ['supervisor', 'lab-admin', 'super-admin'])
+            ->where(fn ($q) => $q->where('r.name', 'super-admin')
+                ->orWhereNotNull('lu.user_id')->orWhere('u.default_laboratory_id', $laboratory->id))
+            ->orderByRaw("CASE WHEN r.name = 'supervisor' THEN 1 WHEN r.name = 'lab-admin' THEN 2
+                WHEN u.email = 'admin@lab.test' THEN 4 ELSE 3 END")
+            ->orderBy('u.id')
+            ->value('u.name');
 
-        // 1. Supervisor in this lab
-        $supervisor = User::query()
-            ->whereHas('roles', fn ($q) => $q->where('name', 'supervisor'))
-            ->where(function ($q) use ($laboratory) {
-                $q->whereHas('laboratories', fn ($lab) => $lab->where('laboratories.id', $laboratory->id))
-                    ->orWhere('default_laboratory_id', $laboratory->id);
-            })
-            ->where('is_active', true)
-            ->first();
-
-        if ($supervisor) {
-            return [
-                'name' => $supervisor->name,
-                'title' => $labTitle,
-            ];
-        }
-
-        // 2. Lab Admin in this lab
-        $labAdmin = User::query()
-            ->whereHas('roles', fn ($q) => $q->where('name', 'lab-admin'))
-            ->where(function ($q) use ($laboratory) {
-                $q->whereHas('laboratories', fn ($lab) => $lab->where('laboratories.id', $laboratory->id))
-                    ->orWhere('default_laboratory_id', $laboratory->id);
-            })
-            ->where('is_active', true)
-            ->first();
-
-        if ($labAdmin) {
-            return [
-                'name' => $labAdmin->name,
-                'title' => $labTitle,
-            ];
-        }
-
-        // 3. Super Admin other than default 'admin@lab.test' (e.g. Aisyatul Faizah)
-        $customSuperAdmin = User::query()
-            ->whereHas('roles', fn ($q) => $q->where('name', 'super-admin'))
-            ->where('email', '!=', 'admin@lab.test')
-            ->where('is_active', true)
-            ->first();
-
-        if ($customSuperAdmin) {
-            return [
-                'name' => $customSuperAdmin->name,
-                'title' => $labTitle,
-            ];
-        }
-
-        // 4. Fallback
-        $fallback = User::query()
-            ->whereHas('roles', fn ($q) => $q->where('name', 'super-admin'))
-            ->where('is_active', true)
-            ->first();
-
-        return [
-            'name' => $fallback?->name ?? 'Aisyatul Faizah',
-            'title' => $labTitle,
-        ];
+        return ['name' => $name ?? 'Aisyatul Faizah', 'title' => 'Penyelia Lab. '.$laboratory->name];
     }
 
     /**
@@ -294,7 +241,7 @@ class MonthlyUsageMatrixService
         $daysInMonth = $matrix['period']['days_in_month'];
         $title = $categoryGroup === 'alat' ? 'STOCK OPNAME ALAT & CONSUMABLE' : 'STOCK OPNAME BAHAN KIMIA';
 
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle(substr($title, 0, 31));
         $sheet->setShowGridLines(true);
@@ -326,21 +273,21 @@ class MonthlyUsageMatrixService
         // Metadata block (Rows 4-7)
         // Lokasi
         $sheet->setCellValue('A4', 'Lokasi');
-        $sheet->setCellValue('B4', ': ' . $matrix['laboratory']['name']);
+        $sheet->setCellValue('B4', ': '.$matrix['laboratory']['name']);
 
         // Tanggal S.O
         $sheet->setCellValue('A5', 'Tanggal S.O');
-        $sheet->setCellValue('B5', ': ' . $matrix['period']['days_in_month'] . ' ' . $matrix['period']['month_name'] . ' ' . $matrix['period']['year']);
+        $sheet->setCellValue('B5', ': '.$matrix['period']['days_in_month'].' '.$matrix['period']['month_name'].' '.$matrix['period']['year']);
 
         // Nama Petugas & Jabatan
         $sheet->setCellValue('A6', 'Nama Petugas');
-        $sheet->setCellValue('B6', ': ' . $matrix['officer_name']);
+        $sheet->setCellValue('B6', ': '.$matrix['officer_name']);
         $sheet->setCellValue('D6', 'Jabatan / Paraf : Analis');
 
         // Disetujui Oleh & Jabatan
         $sheet->setCellValue('A7', 'Disetujui Oleh');
-        $sheet->setCellValue('B7', ': ' . $matrix['approver']['name']);
-        $sheet->setCellValue('D7', 'Jabatan / Paraf : ' . $matrix['approver']['title']);
+        $sheet->setCellValue('B7', ': '.$matrix['approver']['name']);
+        $sheet->setCellValue('D7', 'Jabatan / Paraf : '.$matrix['approver']['title']);
 
         $sheet->getStyle('A4:D7')->applyFromArray([
             'font' => ['size' => 10, 'name' => 'Calibri'],
@@ -433,26 +380,14 @@ class MonthlyUsageMatrixService
         // Data Rows
         $currentRow = 10;
         foreach ($matrix['rows'] as $row) {
-            $sheet->setCellValue("A{$currentRow}", $row['no']);
-            $sheet->setCellValue("B{$currentRow}", ''); // Kode internal
-            $sheet->setCellValue("C{$currentRow}", $row['code']); // CAS / Catalog No
-            $sheet->setCellValue("D{$currentRow}", $row['name']);
-            $sheet->setCellValue("E{$currentRow}", ''); // Rumus
-            $sheet->setCellValue("F{$currentRow}", $row['notes'] ?? '');
-            $sheet->setCellValue("G{$currentRow}", $row['unit']);
-            $sheet->setCellValue("H{$currentRow}", $row['total_masuk'] > 0 ? $row['total_masuk'] : 0);
-
-            for ($d = 1; $d <= $daysInMonth; $d++) {
-                $colLetter = Coordinate::stringFromColumnIndex(8 + $d);
-                $val = $row['daily'][$d] ?? null;
-                $sheet->setCellValue("{$colLetter}{$currentRow}", $val !== null ? $val : '');
+            foreach ($this->exportCells($row) as $index => $value) {
+                if ($value === null || $value === '') {
+                    continue;
+                }
+                $sheet->setCellValueExplicit([$index + 1, $currentRow], $value, is_string($value)
+                    ? DataType::TYPE_STRING
+                    : DataType::TYPE_NUMERIC);
             }
-
-            $sheet->setCellValue("{$totalKeluarColLetter}{$currentRow}", $row['total_keluar']);
-            $sheet->setCellValue("{$stockAkhirColLetter}{$currentRow}", $row['stock_akhir']);
-            $sheet->setCellValue("{$stockFisikColLetter}{$currentRow}", $row['stock_fisik']);
-            $sheet->setCellValue("{$minStockColLetter}{$currentRow}", $row['minimum_stock']);
-            $sheet->setCellValue("{$lastColLetter}{$currentRow}", $row['status']);
 
             // Row Highlighting:
             // 1. Red for expired
@@ -481,6 +416,7 @@ class MonthlyUsageMatrixService
             $currentRow++;
         }
 
+        unset($matrix['rows']);
         $lastDataRow = max(10, $currentRow - 1);
 
         // Apply Borders to entire table data block
@@ -562,11 +498,31 @@ class MonthlyUsageMatrixService
 
         return response()->streamDownload(function () use ($spreadsheet): void {
             $writer = new Xlsx($spreadsheet);
-            $writer->save('php://output');
+            $writer->setPreCalculateFormulas(false);
+            try {
+                $writer->save('php://output');
+            } finally {
+                $spreadsheet->disconnectWorksheets();
+            }
         }, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Cache-Control' => 'max-age=0',
         ]);
+    }
+
+    /**
+     * Same column order for both spreadsheet formats, including blank template columns.
+     *
+     * @param  array<string,mixed>  $row
+     * @return list<int|float|string|null>
+     */
+    private function exportCells(array $row): array
+    {
+        return [
+            $row['no'], null, $row['code'], $row['name'], null, $row['notes'], $row['unit'],
+            $row['total_masuk'], ...array_values($row['daily']), $row['total_keluar'],
+            $row['stock_akhir'], $row['stock_fisik'], $row['minimum_stock'], $row['status'],
+        ];
     }
 
     /**
@@ -602,10 +558,10 @@ class MonthlyUsageMatrixService
 
             // Document Header block (matching exact Excel CSV template)
             fputcsv($handle, [$title]);
-            fputcsv($handle, ['Lokasi', '', ': ' . $matrix['laboratory']['name']]);
-            fputcsv($handle, ['Tanggal S.O', '', ': ' . $matrix['period']['days_in_month'] . ' ' . $matrix['period']['month_name'] . ' ' . $matrix['period']['year']]);
-            fputcsv($handle, ['Nama Petugas', '', ': ' . $matrix['officer_name'], 'Jabatan / Paraf : Analis']);
-            fputcsv($handle, ['Disetujui Oleh ', '', ': ' . $matrix['approver']['name'], 'Jabatan / Paraf : ' . $matrix['approver']['title']]);
+            fputcsv($handle, ['Lokasi', '', ': '.$matrix['laboratory']['name']]);
+            fputcsv($handle, ['Tanggal S.O', '', ': '.$matrix['period']['days_in_month'].' '.$matrix['period']['month_name'].' '.$matrix['period']['year']]);
+            fputcsv($handle, ['Nama Petugas', '', ': '.$matrix['officer_name'], 'Jabatan / Paraf : Analis']);
+            fputcsv($handle, ['Disetujui Oleh ', '', ': '.$matrix['approver']['name'], 'Jabatan / Paraf : '.$matrix['approver']['title']]);
 
             // Column Header (matching: No., Kode, CAS / Catalog No., Nama Bahan, Rumus, Volume, Satuan, Total Masuk, 1..N, Total Keluar, Stock Akhir, Stock Fisik, Minimum Stock, Status)
             $headers = ['No.', 'Kode', 'CAS / Catalog No.', 'Nama Bahan', 'Rumus', 'Volume', 'Satuan', 'Total Masuk'];
@@ -622,28 +578,7 @@ class MonthlyUsageMatrixService
 
             // Data Rows
             foreach ($matrix['rows'] as $row) {
-                $line = [
-                    $row['no'],
-                    '', // Kode
-                    $row['code'], // CAS / Catalog No.
-                    $row['name'], // Nama Bahan
-                    '', // Rumus
-                    $row['notes'] ?? '', // Volume
-                    $row['unit'], // Satuan
-                    $row['total_masuk'], // Total Masuk
-                ];
-
-                for ($d = 1; $d <= $daysInMonth; $d++) {
-                    $val = $row['daily'][$d] ?? '';
-                    $line[] = $val !== '' && $val !== null ? $val : '';
-                }
-
-                $line[] = $row['total_keluar'];
-                $line[] = $row['stock_akhir'];
-                $line[] = $row['stock_fisik'];
-                $line[] = $row['minimum_stock'];
-                $line[] = $row['status'];
-
+                $line = array_map(fn ($value) => is_string($value) ? Csv::text($value) : $value, $this->exportCells($row));
                 fputcsv($handle, $line);
             }
 

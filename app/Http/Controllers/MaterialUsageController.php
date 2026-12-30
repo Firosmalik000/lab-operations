@@ -9,16 +9,17 @@ use App\Http\Requests\StoreMaterialUsageRequest;
 use App\Http\Requests\UpdateMaterialUsageRequest;
 use App\Http\Requests\VoidMaterialUsageRequest;
 use App\Models\Item;
-use App\Models\Laboratory;
 use App\Models\MaterialUsage;
 use App\Models\StockMovement;
 use App\Models\Unit;
 use App\Services\AuditService;
 use App\Services\MonthlyUsageMatrixService;
+use App\Support\Csv;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,8 +30,8 @@ class MaterialUsageController extends Controller
     public function index(Request $request, MonthlyUsageMatrixService $matrixService): Response
     {
         $user = $request->user();
-        $laboratories = $this->laboratories($request);
-        $defaultLabId = $this->activeLaboratory($request)?->id ?? ($laboratories[0]['id'] ?? null);
+        $laboratories = $this->activeLabOptions($request);
+        $defaultLabId = $laboratories[0]['id'] ?? null;
 
         $viewMode = $request->query('view', 'table');
         $matrixLabId = $request->integer('matrix_laboratory_id', $defaultLabId ?? 0);
@@ -40,6 +41,7 @@ class MaterialUsageController extends Controller
 
         $matrixData = null;
         if ($viewMode === 'matrix' && $matrixLabId) {
+            abort_unless($matrixLabId === $defaultLabId, 403);
             $matrixData = $matrixService->getMatrixData(
                 $user,
                 $matrixLabId,
@@ -50,10 +52,9 @@ class MaterialUsageController extends Controller
         }
 
         ['query' => $query, 'dateFrom' => $dateFrom, 'dateTo' => $dateTo] = $this->filteredQuery($request, ['laboratory:id,name', 'creator:id,name']);
-        $query->withCount('items');
 
         return Inertia::render('material-usage/index', [
-            'usages' => $query->latest('usage_date')->latest('id')->paginate(15)->withQueryString(),
+            'usages' => $viewMode === 'matrix' ? null : $query->withCount('items')->latest('usage_date')->latest('id')->paginate(15)->withQueryString(),
             'filters' => [
                 'search' => $request->input('search', ''),
                 'laboratory_id' => $request->input('laboratory_id', ''),
@@ -97,21 +98,21 @@ class MaterialUsageController extends Controller
             $index = 1;
             $query->latest('usage_date')->latest('id')->chunk(100, function ($usages) use ($handle, &$index): void {
                 foreach ($usages as $usage) {
-                    $statusStr = $usage->status instanceof \BackedEnum ? $usage->status->value : (string) $usage->status;
-                    $dateStr = $usage->usage_date instanceof \DateTimeInterface ? $usage->usage_date->format('Y-m-d') : (string) $usage->usage_date;
+                    $statusStr = $usage->status->value;
+                    $dateStr = $usage->usage_date->format('Y-m-d');
                     foreach ($usage->items as $usageItem) {
                         fputcsv($handle, [
                             $index++,
-                            $this->safeCsv($usage->number),
-                            $this->safeCsv($dateStr),
-                            $this->safeCsv($usage->laboratory?->name ?? '—'),
-                            $this->safeCsv($usage->purpose ?? '—'),
-                            $this->safeCsv($usage->creator?->name ?? '—'),
-                            $this->safeCsv($usageItem->item?->code ?? '—'),
-                            $this->safeCsv($usageItem->item?->name ?? '—'),
+                            Csv::text($usage->number),
+                            Csv::text($dateStr),
+                            Csv::text($usage->laboratory->name ?? '—'),
+                            Csv::text($usage->purpose ?? '—'),
+                            Csv::text($usage->creator->name ?? '—'),
+                            Csv::text($usageItem->item->code ?? '—'),
+                            Csv::text($usageItem->item->name ?? '—'),
                             $usageItem->quantity,
-                            $this->safeCsv($usageItem->unit?->symbol ?? '—'),
-                            $this->safeCsv($statusStr),
+                            Csv::text($usageItem->unit->symbol ?? '—'),
+                            Csv::text($statusStr),
                         ]);
                     }
                 }
@@ -126,10 +127,10 @@ class MaterialUsageController extends Controller
     public function exportMonthly(Request $request, MonthlyUsageMatrixService $matrixService): StreamedResponse
     {
         $user = $request->user();
-        $laboratories = $this->laboratories($request);
-        $defaultLabId = $user->default_laboratory_id ?? ($laboratories[0]['id'] ?? 1);
+        $defaultLabId = (int) $this->activeLaboratory($request)?->id;
 
         $laboratoryId = $request->integer('matrix_laboratory_id', $request->integer('laboratory_id', $defaultLabId));
+        abort_unless($laboratoryId && $laboratoryId === $defaultLabId, 403);
         $year = $request->integer('matrix_year', $request->integer('year', (int) now()->year));
         $month = $request->integer('matrix_month', $request->integer('month', (int) now()->month));
         $categoryGroup = $request->input('matrix_category_group', $request->input('category_group', 'bahan'));
@@ -144,9 +145,8 @@ class MaterialUsageController extends Controller
 
     public function create(Request $request): Response
     {
-        $laboratories = $this->laboratories($request);
-        $defaultLaboratoryId = $this->activeLaboratory($request)?->id
-            ?? (count($laboratories) === 1 ? $laboratories[0]['id'] : null);
+        $laboratories = $this->activeLabOptions($request);
+        $defaultLaboratoryId = $laboratories[0]['id'] ?? null;
 
         return Inertia::render('material-usage/create', [
             'laboratories' => $laboratories,
@@ -163,7 +163,7 @@ class MaterialUsageController extends Controller
             'laboratory_id' => ['required', 'integer', 'exists:laboratories,id'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
-        abort_unless($request->user()->canAccessLaboratory((int) $data['laboratory_id']), 403);
+        abort_unless($this->activeLaboratory($request)?->id === (int) $data['laboratory_id'], 403);
 
         return Item::query()->active()
             ->whereHas('laboratories', fn ($query) => $query->whereKey($data['laboratory_id']))
@@ -184,7 +184,7 @@ class MaterialUsageController extends Controller
 
     public function show(Request $request, MaterialUsage $materialUsage): Response
     {
-        abort_unless($request->user()->can('material-usage.view') && $request->user()->canAccessLaboratory($materialUsage->laboratory_id), 403);
+        abort_unless($request->user()->can('material-usage.view') && $this->activeLaboratory($request)?->id === $materialUsage->laboratory_id, 403);
         $materialUsage->load(['laboratory:id,name', 'creator:id,name', 'voidedBy:id,name', 'items.item.category:id,name', 'items.item.itemType:id,name', 'items.unit:id,name,symbol']);
         $balanceWarnings = StockMovement::query()
             ->where('laboratory_id', $materialUsage->laboratory_id)
@@ -203,11 +203,11 @@ class MaterialUsageController extends Controller
 
     public function edit(Request $request, MaterialUsage $materialUsage): Response
     {
-        abort_unless($request->user()->canAccessLaboratory($materialUsage->laboratory_id), 403);
+        abort_unless($this->activeLaboratory($request)?->id === $materialUsage->laboratory_id, 403);
         abort_unless(in_array($materialUsage->status, [MaterialUsageStatus::Draft, MaterialUsageStatus::Voided], true), 409);
 
         return Inertia::render('material-usage/create', [
-            'laboratories' => $this->laboratories($request),
+            'laboratories' => $this->activeLabOptions($request),
             'defaultLaboratoryId' => $materialUsage->laboratory_id,
             'units' => Unit::where('is_active', true)->orderBy('name')->get(['id', 'name', 'symbol']),
             'draft' => $materialUsage->load(['items.item.category', 'items.item.itemType', 'items.item.defaultUnit']),
@@ -223,7 +223,7 @@ class MaterialUsageController extends Controller
 
     public function void(VoidMaterialUsageRequest $request, MaterialUsage $materialUsage, VoidMaterialUsageAction $action): RedirectResponse
     {
-        abort_unless($request->user()->canAccessLaboratory($materialUsage->laboratory_id), 403);
+        abort_unless($this->activeLaboratory($request)?->id === $materialUsage->laboratory_id, 403);
         $action->handle($materialUsage, $request->validated('reason'), $request->user());
 
         return back()->with('success', 'Transaksi dibatalkan dan pergerakan stok telah dibalik.');
@@ -231,20 +231,22 @@ class MaterialUsageController extends Controller
 
     public function destroy(Request $request, MaterialUsage $materialUsage, AuditService $audit): RedirectResponse
     {
-        abort_unless($request->user()->canAccessLaboratory($materialUsage->laboratory_id), 403);
+        abort_unless($this->activeLaboratory($request)?->id === $materialUsage->laboratory_id, 403);
         abort_unless($request->user()->can('material-usage.delete'), 403);
 
-        if (! in_array($materialUsage->status, [MaterialUsageStatus::Draft, MaterialUsageStatus::Voided], true)) {
-            return back()->with('error', 'Hanya transaksi DRAFT atau VOIDED yang dapat dihapus. Transaksi SUBMITTED harus dibatalkan terlebih dahulu.');
-        }
+        return DB::transaction(function () use ($materialUsage, $audit, $request): RedirectResponse {
+            $materialUsage = MaterialUsage::query()->lockForUpdate()->findOrFail($materialUsage->id);
+            abort_unless($this->activeLaboratory($request)?->id === $materialUsage->laboratory_id, 403);
+            if (! in_array($materialUsage->status, [MaterialUsageStatus::Draft, MaterialUsageStatus::Voided], true)) {
+                return back()->with('error', 'Hanya transaksi DRAFT atau VOIDED yang dapat dihapus. Transaksi SUBMITTED harus dibatalkan terlebih dahulu.');
+            }
 
-        $old = $materialUsage->load('items')->toArray();
-        $old['stock_movements'] = StockMovement::query()
-            ->where('reference_type', MaterialUsage::class)
-            ->where('reference_id', $materialUsage->id)
-            ->get()
-            ->toArray();
-        DB::transaction(function () use ($materialUsage, $audit, $request, $old): void {
+            $old = $materialUsage->load('items')->toArray();
+            $old['stock_movements'] = StockMovement::query()
+                ->where('reference_type', MaterialUsage::class)
+                ->where('reference_id', $materialUsage->id)
+                ->get()
+                ->toArray();
             StockMovement::query()
                 ->where('reference_type', MaterialUsage::class)
                 ->where('reference_id', $materialUsage->id)
@@ -252,9 +254,9 @@ class MaterialUsageController extends Controller
             $audit->record('delete', $materialUsage, $old, null, $request);
             $materialUsage->items()->delete();
             $materialUsage->delete();
-        });
 
-        return to_route('material-usages.index')->with('success', 'Riwayat penggunaan bahan berhasil dihapus.');
+            return to_route('material-usages.index')->with('success', 'Riwayat penggunaan bahan berhasil dihapus.');
+        });
     }
 
     /**
@@ -268,6 +270,7 @@ class MaterialUsageController extends Controller
             ->whereIn('laboratory_id', $this->laboratoryIds($request))
             ->with($relations);
 
+        $request->validate(['date_from' => ['nullable', 'date_format:Y-m-d'], 'date_to' => ['nullable', 'date_format:Y-m-d']]);
         $hasExplicitDate = $request->has('date_from') || $request->has('date_to');
         if (! $hasExplicitDate && ! app()->runningUnitTests()) {
             $dateFrom = now()->startOfMonth()->toDateString();
@@ -283,24 +286,13 @@ class MaterialUsageController extends Controller
         }));
         $query->when($request->filled('laboratory_id'), fn ($q) => $q->where('laboratory_id', $request->integer('laboratory_id')));
         $query->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->value()));
-        $query->when($dateFrom !== null, fn ($q) => $q->whereDate('usage_date', '>=', $dateFrom));
-        $query->when($dateTo !== null, fn ($q) => $q->whereDate('usage_date', '<=', $dateTo));
+        $query->when($dateFrom !== null, fn ($q) => $q->where('usage_date', '>=', $dateFrom));
+        $query->when($dateTo !== null, fn ($q) => $q->where('usage_date', '<', Carbon::parse($dateTo)->addDay()->toDateString()));
 
         return [
             'query' => $query,
             'dateFrom' => $dateFrom,
             'dateTo' => $dateTo,
         ];
-    }
-
-    /** @return array<int, array{id: int, code: string, name: string}> */
-    private function laboratories(Request $request): array
-    {
-        return Laboratory::query()
-            ->whereIn('id', $this->laboratoryIds($request))
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['id', 'code', 'name'])
-            ->toArray();
     }
 }

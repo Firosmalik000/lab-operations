@@ -1,9 +1,11 @@
+import type { Option } from '@/types/options';
+import { useConfirmDelete } from '@/hooks/use-confirm-delete';
 import { Head, router, useForm } from '@inertiajs/react';
 import { Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
 import InputError from '@/components/input-error';
-import { PageHeading } from '@/components/page-heading';
+import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog';
+import { PageHeading } from '@/components/shared/page-heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -24,6 +26,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import type { Page } from '@/types/pagination';
 
 type RecordItem = {
     id: number;
@@ -35,11 +38,6 @@ type RecordItem = {
     laboratory_id?: number | null;
     item_type?: { name: string };
     laboratory?: { name: string };
-};
-
-type Page<T> = {
-    data: T[];
-    links: { url: string | null; label: string; active: boolean }[];
 };
 
 export default function Reference({
@@ -54,15 +52,14 @@ export default function Reference({
     label: string;
     records: Page<RecordItem>;
     filters: { search?: string };
-    itemTypes: { id: number; name: string }[];
-    laboratories: { id: number; name: string }[];
+    itemTypes: Option[];
+    laboratories: Option[];
 }) {
     const [open, setOpen] = useState(false);
     const [editing, setEditing] = useState<RecordItem | null>(null);
-    const [deletingRecord, setDeletingRecord] = useState<RecordItem | null>(
-        null,
+    const deletion = useConfirmDelete<RecordItem>(
+        (item) => `/master/${resource}/${item.id}`,
     );
-    const [isDeleting, setIsDeleting] = useState(false);
 
     const form = useForm({
         name: '',
@@ -100,16 +97,6 @@ export default function Reference({
         else form.post(`/master/${resource}`, options);
     };
 
-    const confirmDelete = () => {
-        if (!deletingRecord) return;
-        setIsDeleting(true);
-        router.delete(`/master/${resource}/${deletingRecord.id}`, {
-            preserveScroll: true,
-            onSuccess: () => setDeletingRecord(null),
-            onFinish: () => setIsDeleting(false),
-        });
-    };
-
     const columns: Column<RecordItem>[] = [
         {
             header: 'Nama',
@@ -118,11 +105,6 @@ export default function Reference({
                     <p className="font-semibold text-foreground">
                         {record.name}
                     </p>
-                    {record.code && (
-                        <p className="font-mono text-xs text-muted-foreground sm:hidden">
-                            {record.code}
-                        </p>
-                    )}
                 </div>
             ),
         },
@@ -204,7 +186,7 @@ export default function Reference({
                         variant="ghost"
                         className="size-8 text-muted-foreground hover:text-destructive"
                         aria-label={`Hapus ${record.name}`}
-                        onClick={() => setDeletingRecord(record)}
+                        onClick={() => deletion.select(record)}
                         title={`Hapus ${label}`}
                     >
                         <Trash2 className="size-3.5" />
@@ -235,7 +217,7 @@ export default function Reference({
                 <Card>
                     <CardContent className="flex flex-wrap items-center gap-3 p-3.5">
                         <form
-                            className="relative max-w-md flex-1"
+                            className="relative max-w-md min-w-0 flex-1 basis-56"
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 router.get(
@@ -285,7 +267,7 @@ export default function Reference({
                 />
 
                 <Dialog open={open} onOpenChange={setOpen}>
-                    <DialogContent className="sm:max-w-md">
+                    <DialogContent className="wrap-anywhere sm:max-w-md">
                         <form onSubmit={submit}>
                             <DialogHeader>
                                 <DialogTitle>
@@ -465,11 +447,8 @@ export default function Reference({
                 </Dialog>
 
                 <ConfirmDeleteDialog
-                    open={Boolean(deletingRecord)}
-                    onOpenChange={(v) => !v && setDeletingRecord(null)}
-                    itemName={deletingRecord?.name}
-                    loading={isDeleting}
-                    onConfirm={confirmDelete}
+                    {...deletion.dialog}
+                    itemName={deletion.target?.name}
                 />
             </div>
         </>

@@ -55,11 +55,20 @@
 - **Static Analysis & Typing**: PHPStan `level: 7` and strict TypeScript (no `any` casts in hand-written frontend code).
 - **Secret Hygiene**: Never commit real credentials, `APP_KEY` values, or SMTP passwords to `.env.example` or version control.
 
+### Current working-tree reconciliation — 2026-12-30
+
+- Matrix closing stock follows signed movements posted through month end; daily usage follows usage date. Active lab resolved once per request; operations restricted to that portal.
+- Stock submissions batch validation and writes. Regression budget: at most 25 queries for 50 STOCK items on SQLite. Stock joins shared by dashboard, inventory and reports.
+- Pending invitations paginated. Report item/user and stock form item options load in pages of 50. Shared user access fields, single source of form lines, split React runtime.
+- Initial admin requires LAB_ADMIN_INITIAL_PASSWORD (16+ characters); seeding does not change existing accounts. Public registration remains disabled.
+- Frontend ownership: Inertia entry points stay in resources/js/pages; six domains own components/types in resources/js/features. Reusable UI lives in components/shared and components/ui, pagination contracts in types/pagination.ts.
+- Responsive rules: named portal and records containers follow available width, including with the sidebar open. Narrow tables use stacked labels; the monthly matrix keeps a bounded scrolling grid. Production CSS inspected; no browser or device QA requested this round.
+- DRY pass: useConfirmDelete handles 8 flows, UserDialog handles creation and editing, and usage status badges, option types and CSV escaping share one implementation per concern.
+- Query budgets: authenticated SQLite tests cover 12 page scenarios at two fixture sizes and an Inertia partial option reload. Super-admin dashboard 11 → 9 SQL queries, matrix 18 → 9 (no table pagination); XLSX verified by read-back. A local 300-item probe measured approximate peak memory increases of 0.47 MiB for usage CSV, 1.14 MiB for matrix CSV and 29 MiB for matrix XLSX. These are test measurements, not production capacity.
+
 ## Evidence level and environment
 
-- **Environment**: Linux (`lerd` local environment; site not yet linked in `lerd`, `vendor/` and `node_modules/` absent in current checkout).
-- **Static Audit Executed**: Targeted file reads and `grep` scans across `app/`, `routes/`, `resources/js/`, `tests/`, `composer.json`, `package.json`, `phpstan.neon`, `pint.json`, `.env.example`.
-- **Runtime Test / Build Status**: Not executed (`vendor/` and `node_modules/` missing). Test suite inventory observed: `tests/Feature/LaboratoryOperationsTest.php` (35 tests), `tests/Feature/UserInvitationTest.php` (8 tests), plus Auth/Settings/Dashboard/Seeder tests.
+- Lerd local. PHPUnit: 92 passed, 653 assertions (SQLite memory). PHPStan level 7, Pint, Bun check, TypeScript, isolated production build and git diff check passed. No authenticated production-scale MySQL timing available.
 
 ## Deployment and manual-QA status
 
@@ -73,4 +82,4 @@
 
 ## Immediate next action
 
-- Rotate/revoke the previously exposed Gmail App Password and `APP_KEY`, then install dependencies (`composer setup`) and run `composer ci:check` + `npm run build` to verify all runtime gates.
+- Before rollout, rotate any existing default admin password and confirm prior secret rotation. Verify lab switching, option pagination and matrix exports in browser against representative data.

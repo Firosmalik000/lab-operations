@@ -146,6 +146,92 @@
     }
 }
 
+@layer components {
+    .portal {
+        container: portal / inline-size;
+    }
+
+    .portal > :not(header) {
+        max-width: 100rem;
+        margin-inline: auto;
+    }
+
+    :where(.portal, [data-slot='dialog-content'])
+        :is(form, fieldset, [data-slot='card'], .grid > *) {
+        min-width: 0;
+    }
+
+    [data-slot='card-title'],
+    [data-slot='card-description'],
+    [data-slot='dialog-description'] {
+        overflow-wrap: anywhere;
+    }
+
+    .records {
+        container: records / inline-size;
+    }
+
+    @media (pointer: coarse) {
+        [data-slot='button']:not([data-sidebar]),
+        [data-slot='select-trigger'],
+        [data-slot='select-item'] {
+            min-height: 2.75rem;
+        }
+
+        [data-slot='button']:has(> svg:only-child) {
+            min-width: 2.75rem;
+        }
+
+        [data-slot='input'],
+        textarea {
+            font-size: 1rem;
+        }
+    }
+}
+
+/* Keep one semantic table and its actions at all widths. */
+@container records (width < 46rem) {
+    .record-table,
+    .record-table tbody {
+        display: block;
+    }
+
+    .record-table thead {
+        @apply sr-only;
+    }
+
+    .record-table tbody tr {
+        @apply grid grid-cols-1 gap-2 p-4 last:border-b-0;
+    }
+
+    .record-table td {
+        @apply block max-w-none min-w-0 p-0 text-left whitespace-normal;
+    }
+
+    .record-table td:has(.record-label) {
+        display: grid;
+        grid-template-columns: minmax(5rem, 30%) minmax(0, 1fr);
+        gap: 0.75rem;
+    }
+
+    .record-table .record-label {
+        @apply block pt-0.5 font-sans text-xs font-medium text-muted-foreground;
+    }
+
+    .record-value,
+    .record-value > *,
+    .record-table .truncate {
+        @apply min-w-0 wrap-anywhere whitespace-normal;
+    }
+}
+
+@container records (width < 22rem) {
+    .record-table td:has(.record-label) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.125rem;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

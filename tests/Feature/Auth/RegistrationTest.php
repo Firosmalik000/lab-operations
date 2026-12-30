@@ -10,29 +10,34 @@ class RegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function setUp(): void
+    public function test_registration_screen_respects_feature_configuration(): void
     {
-        parent::setUp();
+        if (! Features::enabled(Features::registration())) {
+            $this->get('/register')->assertNotFound();
 
-        $this->skipUnlessFortifyHas(Features::registration());
-    }
-
-    public function test_registration_screen_can_be_rendered()
-    {
+            return;
+        }
         $response = $this->get(route('register'));
 
         $response->assertOk();
     }
 
-    public function test_new_users_can_register()
+    public function test_registration_respects_feature_configuration(): void
     {
-        $response = $this->post(route('register.store'), [
+        $payload = [
             'name' => 'Test User',
             'email' => 'test@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
-        ]);
+        ];
+        if (! Features::enabled(Features::registration())) {
+            $this->post('/register', $payload)->assertNotFound();
+            $this->assertGuest();
+            $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
 
+            return;
+        }
+        $response = $this->post(route('register.store'), $payload);
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
     }

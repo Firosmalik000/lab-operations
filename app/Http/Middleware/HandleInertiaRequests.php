@@ -37,13 +37,15 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
-        $user?->loadMissing(['roles.permissions', 'laboratories:id,name', 'defaultLaboratory:id,name']);
+        $user?->loadMissing('roles.permissions');
 
         $availableLaboratories = $user?->accessibleLaboratories() ?? collect();
         $sessionLabId = $user !== null && $request->session()->has('active_laboratory_id')
             ? (int) $request->session()->get('active_laboratory_id')
             : null;
-        $activeLaboratory = $user?->resolveActiveLaboratory($sessionLabId);
+        $activeLaboratory = $user?->resolveActiveLaboratory($availableLaboratories, $sessionLabId);
+
+        $request->attributes->set('activeLab', $activeLaboratory);
 
         return [
             ...parent::share($request),

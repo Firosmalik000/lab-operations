@@ -1,3 +1,5 @@
+import type { Option } from '@/types/options';
+import { useConfirmDelete } from '@/hooks/use-confirm-delete';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowDownToLine,
@@ -8,8 +10,8 @@ import {
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
-import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
-import { PageHeading } from '@/components/page-heading';
+import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog';
+import { PageHeading } from '@/components/shared/page-heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -22,35 +24,9 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { getStockStatus, type Stock } from '@/features/inventory/stock';
 import { stock as inventoryStock } from '@/routes/inventory';
-
-type Stock = {
-    item_id: number;
-    laboratory_id: number;
-    code: string;
-    name: string;
-    category: string | null;
-    laboratory: string;
-    balance: string;
-    symbol: string;
-    minimum_stock: string | null;
-};
-
-type Page<T> = {
-    data: T[];
-    links: { url: string | null; label: string; active: boolean }[];
-};
-
-function getStockStatus(stock: Stock): {
-    label: string;
-    variant: 'default' | 'secondary' | 'destructive' | 'outline';
-} {
-    const balance = Number(stock.balance);
-    if (balance <= 0) return { label: 'Habis', variant: 'destructive' };
-    if (stock.minimum_stock !== null && balance <= Number(stock.minimum_stock))
-        return { label: 'Stok Rendah', variant: 'secondary' };
-    return { label: 'Normal', variant: 'outline' };
-}
+import type { Page } from '@/types/pagination';
 
 export default function StockIndex({
     stocks,
@@ -60,12 +36,13 @@ export default function StockIndex({
 }: {
     stocks: Page<Stock>;
     filters: Record<string, string>;
-    laboratories: { id: number; name: string }[];
+    laboratories: Option[];
     can: { update: boolean; delete: boolean };
 }) {
     const [search, setSearch] = useState(filters.search ?? '');
-    const [deletingStock, setDeletingStock] = useState<Stock | null>(null);
-    const [isDeleting, setIsDeleting] = useState(false);
+    const deletion = useConfirmDelete<Stock>(
+        (item) => `/master/items/${item.item_id}`,
+    );
 
     const apply = (data: Record<string, string>) =>
         router.get(
@@ -78,21 +55,11 @@ export default function StockIndex({
         filters.search || filters.laboratory_id || filters.status,
     );
 
-    const confirmDelete = () => {
-        if (!deletingStock) return;
-        setIsDeleting(true);
-        router.delete(`/master/items/${deletingStock.item_id}`, {
-            preserveScroll: true,
-            onSuccess: () => setDeletingStock(null),
-            onFinish: () => setIsDeleting(false),
-        });
-    };
-
     const columns: Column<Stock>[] = [
         {
             header: 'Item',
             cell: (stock) => (
-                <div className="min-w-[150px]">
+                <div className="min-w-0 wrap-anywhere @min-[46rem]/records:min-w-[150px]">
                     <p className="font-semibold text-foreground">
                         {stock.name}
                     </p>
@@ -173,7 +140,7 @@ export default function StockIndex({
                             size="icon"
                             variant="ghost"
                             className="size-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => setDeletingStock(stock)}
+                            onClick={() => deletion.select(stock)}
                             title="Hapus Stok"
                         >
                             <Trash2 className="size-3.5" />
@@ -192,7 +159,7 @@ export default function StockIndex({
                 <PageHeading
                     title="Stok Saat Ini"
                     actions={
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 asChild
                                 variant="outline"
@@ -215,7 +182,7 @@ export default function StockIndex({
                 />
 
                 <Card>
-                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_200px_160px_auto]">
+                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-2 @min-[54rem]/portal:grid-cols-[minmax(0,1fr)_200px_160px_auto]">
                         <form
                             className="relative"
                             onSubmit={(e) => {
@@ -297,17 +264,14 @@ export default function StockIndex({
                 />
 
                 <ConfirmDeleteDialog
-                    open={Boolean(deletingStock)}
-                    onOpenChange={(open) => !open && setDeletingStock(null)}
+                    {...deletion.dialog}
                     itemName={
-                        deletingStock
-                            ? `${deletingStock.name} di ${deletingStock.laboratory}`
+                        deletion.target
+                            ? `${deletion.target.name} di ${deletion.target.laboratory}`
                             : undefined
                     }
                     title="Hapus Stok"
                     description="Item stok akan dihapus permanen. Item yang sudah memiliki riwayat mutasi atau penggunaan tidak dapat dihapus."
-                    loading={isDeleting}
-                    onConfirm={confirmDelete}
                 />
             </div>
         </>

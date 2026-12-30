@@ -1,17 +1,10 @@
+import type { Unit, Option } from '@/types/options';
 import { Head, useForm } from '@inertiajs/react';
-import {
-    Check,
-    ChevronsUpDown,
-    Plus,
-    Search,
-    Trash2,
-    TriangleAlert,
-} from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Trash2, TriangleAlert } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import InputError from '@/components/input-error';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeading } from '@/components/shared/page-heading';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -23,216 +16,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-
-type Unit = { id: number; name: string; symbol: string };
-type Item = {
-    id: number;
-    code: string;
-    name: string;
-    inventory_mode: 'NONE' | 'STOCK' | 'ASSET';
-    current_stock: string | null;
-    category: { name: string } | null;
-    item_type: { name: string };
-    default_unit: Unit | null;
-};
-type Line = {
-    item_id: number;
-    item: Item;
-    quantity: string;
-    unit_id: number | null;
-    notes: string;
-};
-
-function ItemSearch({
-    laboratoryId,
-    selectedIds,
-    onSelect,
-}: {
-    laboratoryId: number | null;
-    selectedIds: number[];
-    onSelect: (item: Item) => void;
-}) {
-    const [open, setOpen] = useState(false);
-    const [search, setSearch] = useState('');
-    const [items, setItems] = useState<Item[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [activeIndex, setActiveIndex] = useState(0);
-    const container = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!open || !laboratoryId) return;
-        const controller = new AbortController();
-        const timer = window.setTimeout(async () => {
-            setLoading(true);
-            try {
-                const response = await fetch(
-                    `/material-usages/items?laboratory_id=${laboratoryId}&search=${encodeURIComponent(search)}`,
-                    {
-                        signal: controller.signal,
-                        headers: { Accept: 'application/json' },
-                    },
-                );
-                if (response.ok) setItems((await response.json()) as Item[]);
-                else setItems([]);
-            } catch (error) {
-                if (
-                    !(
-                        error instanceof DOMException &&
-                        error.name === 'AbortError'
-                    )
-                )
-                    setItems([]);
-            } finally {
-                if (!controller.signal.aborted) setLoading(false);
-            }
-        }, 200);
-        return () => {
-            window.clearTimeout(timer);
-            controller.abort();
-        };
-    }, [laboratoryId, open, search]);
-    useEffect(() => setActiveIndex(0), [items, search]);
-    useEffect(() => {
-        const close = (event: MouseEvent) => {
-            if (!container.current?.contains(event.target as Node))
-                setOpen(false);
-        };
-        document.addEventListener('mousedown', close);
-        return () => document.removeEventListener('mousedown', close);
-    }, []);
-
-    return (
-        <div ref={container} className="relative">
-            <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 w-full justify-between"
-                disabled={!laboratoryId}
-                aria-expanded={open}
-                aria-haspopup="listbox"
-                onClick={() => setOpen((value) => !value)}
-            >
-                <span className="flex items-center gap-2">
-                    <Plus className="size-4" aria-hidden="true" />
-                    Tambah Bahan
-                </span>
-                <ChevronsUpDown
-                    className="size-4 opacity-60"
-                    aria-hidden="true"
-                />
-            </Button>
-            {open && (
-                <div className="absolute z-30 mt-2 w-full rounded-xl border bg-popover p-2 text-popover-foreground shadow-xl">
-                    <div className="relative">
-                        <Search
-                            className="absolute top-3 left-3 size-4 text-muted-foreground"
-                            aria-hidden="true"
-                        />
-                        <Input
-                            autoFocus
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            className="pl-9"
-                            placeholder="Cari nama atau kode item…"
-                            aria-label="Cari item"
-                            aria-controls="item-search-results"
-                            aria-activedescendant={
-                                items[activeIndex]
-                                    ? `item-option-${items[activeIndex].id}`
-                                    : undefined
-                            }
-                            onKeyDown={(event) => {
-                                if (event.key === 'ArrowDown') {
-                                    event.preventDefault();
-                                    setActiveIndex((index) =>
-                                        Math.min(index + 1, items.length - 1),
-                                    );
-                                } else if (event.key === 'ArrowUp') {
-                                    event.preventDefault();
-                                    setActiveIndex((index) =>
-                                        Math.max(index - 1, 0),
-                                    );
-                                } else if (
-                                    event.key === 'Enter' &&
-                                    items[activeIndex] &&
-                                    !selectedIds.includes(items[activeIndex].id)
-                                ) {
-                                    event.preventDefault();
-                                    onSelect(items[activeIndex]);
-                                    setOpen(false);
-                                    setSearch('');
-                                } else if (event.key === 'Escape') {
-                                    setOpen(false);
-                                }
-                            }}
-                        />
-                    </div>
-                    <div
-                        role="listbox"
-                        id="item-search-results"
-                        className="mt-2 max-h-72 overflow-y-auto"
-                    >
-                        {loading ? (
-                            <p className="p-4 text-center text-sm text-muted-foreground">
-                                Mencari item…
-                            </p>
-                        ) : items.length === 0 ? (
-                            <p className="p-4 text-center text-sm text-muted-foreground">
-                                Item tidak ditemukan.
-                            </p>
-                        ) : (
-                            items.map((item) => {
-                                const selected = selectedIds.includes(item.id);
-                                return (
-                                    <button
-                                        key={item.id}
-                                        id={`item-option-${item.id}`}
-                                        type="button"
-                                        role="option"
-                                        aria-selected={selected}
-                                        disabled={selected}
-                                        onClick={() => {
-                                            onSelect(item);
-                                            setOpen(false);
-                                            setSearch('');
-                                        }}
-                                        className={`flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-accent disabled:opacity-50 ${activeIndex === items.indexOf(item) ? 'bg-accent' : ''}`}
-                                    >
-                                        <Check
-                                            className={`size-4 shrink-0 ${selected ? 'opacity-100' : 'opacity-0'}`}
-                                            aria-hidden="true"
-                                        />
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block truncate font-medium">
-                                                {item.name}
-                                            </span>
-                                            <span className="block truncate text-xs text-muted-foreground">
-                                                {item.code} ·{' '}
-                                                {item.category?.name ??
-                                                    item.item_type.name}
-                                            </span>
-                                        </span>
-                                        <Badge variant="outline">
-                                            {item.inventory_mode}
-                                        </Badge>
-                                    </button>
-                                );
-                            })
-                        )}
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-}
-
-type Draft = {
-    id: number;
-    status: 'DRAFT' | 'VOIDED';
-    usage_date: string;
-    purpose: string | null;
-    notes: string | null;
-    items: Line[];
-};
+import { ItemSearch } from '@/features/material-usage/components/item-search';
+import type { Item, Line, Draft } from '@/features/material-usage/types';
 
 export default function CreateUsage({
     laboratories,
@@ -240,7 +25,7 @@ export default function CreateUsage({
     units,
     draft,
 }: {
-    laboratories: { id: number; name: string }[];
+    laboratories: Option[];
     defaultLaboratoryId: number | null;
     units: Unit[];
     draft?: Draft;
@@ -254,30 +39,10 @@ export default function CreateUsage({
         purpose: draft?.purpose ?? '',
         notes: draft?.notes ?? '',
         status: draft?.status === 'DRAFT' ? 'DRAFT' : 'SUBMITTED',
-        items: (draft?.items ?? []).map(
-            ({ item_id, quantity, unit_id, notes }) => ({
-                item_id,
-                quantity,
-                unit_id,
-                notes: notes ?? '',
-            }),
-        ),
     });
     const errors = form.errors as Record<string, string>;
-    const sync = (next: Line[]) => {
-        setLines(next);
-        form.setData(
-            'items',
-            next.map(({ item_id, quantity, unit_id, notes }) => ({
-                item_id,
-                quantity,
-                unit_id,
-                notes,
-            })),
-        );
-    };
     const add = (item: Item) =>
-        sync([
+        setLines([
             ...lines,
             {
                 item_id: item.id,
@@ -288,7 +53,7 @@ export default function CreateUsage({
             },
         ]);
     const update = (index: number, values: Partial<Line>) =>
-        sync(
+        setLines(
             lines.map((line, lineIndex) =>
                 lineIndex === index ? { ...line, ...values } : line,
             ),
@@ -305,6 +70,15 @@ export default function CreateUsage({
     );
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
+        form.transform((data) => ({
+            ...data,
+            items: lines.map(({ item_id, quantity, unit_id, notes }) => ({
+                item_id,
+                quantity,
+                unit_id,
+                notes: notes ?? '',
+            })),
+        }));
         if (draft)
             form.put(`/material-usages/${draft.id}`, { preserveScroll: true });
         else form.post('/material-usages', { preserveScroll: true });
@@ -315,7 +89,7 @@ export default function CreateUsage({
             <Head title="Catat Penggunaan Bahan" />
             <form
                 onSubmit={submit}
-                className="flex w-full flex-col gap-6 p-4 pb-28 sm:p-6 lg:p-8 lg:pb-8"
+                className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8"
             >
                 <PageHeading
                     title={
@@ -350,7 +124,7 @@ export default function CreateUsage({
                     <CardHeader>
                         <CardTitle>Informasi Penggunaan</CardTitle>
                     </CardHeader>
-                    <CardContent className="grid gap-5 md:grid-cols-2">
+                    <CardContent className="grid gap-5 @min-[36rem]/portal:grid-cols-2">
                         <div className="grid gap-2">
                             <Label htmlFor="usage_date">
                                 Tanggal Penggunaan
@@ -379,7 +153,7 @@ export default function CreateUsage({
                                         'laboratory_id',
                                         Number(value),
                                     );
-                                    sync([]);
+                                    setLines([]);
                                 }}
                             >
                                 <SelectTrigger
@@ -400,7 +174,7 @@ export default function CreateUsage({
                             </Select>
                             <InputError message={errors.laboratory_id} />
                         </div>
-                        <div className="grid gap-2 md:col-span-2">
+                        <div className="grid gap-2 @min-[36rem]/portal:col-span-2">
                             <Label htmlFor="purpose">
                                 Keperluan / Keterangan
                             </Label>
@@ -414,7 +188,7 @@ export default function CreateUsage({
                             />
                             <InputError message={errors.purpose} />
                         </div>
-                        <div className="grid gap-2 md:col-span-2">
+                        <div className="grid gap-2 @min-[36rem]/portal:col-span-2">
                             <Label htmlFor="notes">Catatan</Label>
                             <textarea
                                 id="notes"
@@ -469,7 +243,7 @@ export default function CreateUsage({
                                     return (
                                         <div
                                             key={line.item_id}
-                                            className="rounded-xl border bg-card p-4"
+                                            className="rounded-xl border bg-card p-3 wrap-anywhere sm:p-4"
                                         >
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="min-w-0">
@@ -490,7 +264,7 @@ export default function CreateUsage({
                                                     variant="ghost"
                                                     aria-label={`Hapus ${line.item.name}`}
                                                     onClick={() =>
-                                                        sync(
+                                                        setLines(
                                                             lines.filter(
                                                                 (_, i) =>
                                                                     i !== index,
@@ -504,7 +278,7 @@ export default function CreateUsage({
                                                     />
                                                 </Button>
                                             </div>
-                                            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_2fr]">
+                                            <div className="mt-4 grid gap-3 @min-[40rem]/portal:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
                                                 <div className="grid gap-2">
                                                     <Label
                                                         htmlFor={`quantity-${index}`}
@@ -647,8 +421,8 @@ export default function CreateUsage({
                         )}
                     </CardContent>
                 </Card>
-                <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
-                    <div className="flex w-full justify-end gap-3">
+                <div className="sticky bottom-0 z-20 border-t bg-background/95 py-3 pb-[max(.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
+                    <div className="flex w-full flex-wrap justify-end gap-2">
                         <Button
                             type="button"
                             variant="outline"
@@ -659,6 +433,7 @@ export default function CreateUsage({
                         <Button
                             type="submit"
                             size="lg"
+                            className="flex-1 px-3 sm:flex-none"
                             disabled={form.processing || lines.length === 0}
                         >
                             {form.processing

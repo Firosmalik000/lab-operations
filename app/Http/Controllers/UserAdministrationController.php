@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\AuditService;
 use App\Services\InvitationMailService;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,35 +25,33 @@ class UserAdministrationController extends Controller
 {
     public function index(Request $request): Response
     {
-        /** @var Collection<int, UserInvitation> $invitations */
         $invitations = UserInvitation::with(['defaultLaboratory:id,name', 'inviter:id,name'])
-            ->latest()
-            ->get();
+            ->whereNull('accepted_at')->latest()->latest('id')
+            ->paginate(20, ['*'], 'invitation_page')->withQueryString();
 
         return Inertia::render('administration/users', [
-            'users' => User::with(['roles:id,name,label', 'laboratories:id,name', 'defaultLaboratory:id,name'])->orderBy('name')->paginate(20),
-            'invitations' => $invitations
-                ->map(fn (UserInvitation $invitation): array => [
-                    'id' => (int) $invitation->id,
-                    'email' => (string) $invitation->email,
-                    'name' => (string) $invitation->name,
-                    'role' => (string) $invitation->role,
-                    'laboratory_ids' => (array) $invitation->laboratory_ids,
-                    'default_laboratory' => $invitation->defaultLaboratory ? [
-                        'id' => (int) $invitation->defaultLaboratory->id,
-                        'name' => (string) $invitation->defaultLaboratory->name,
-                    ] : null,
-                    'inviter' => $invitation->inviter ? [
-                        'id' => (int) $invitation->inviter->id,
-                        'name' => (string) $invitation->inviter->name,
-                    ] : null,
-                    'is_pending' => $invitation->isPending(),
-                    'is_expired' => $invitation->isExpired(),
-                    'is_accepted' => $invitation->isAccepted(),
-                    'accept_url' => route('invitations.accept', ['token' => $invitation->token]),
-                    'expires_at' => $invitation->expires_at->toIso8601String(),
-                    'created_at' => $invitation->created_at?->toIso8601String(),
-                ])->all(),
+            'users' => User::with(['roles:id,name,label', 'laboratories:id,name', 'defaultLaboratory:id,name'])->orderBy('name')->paginate(20)->withQueryString(),
+            'invitations' => $invitations->through(fn (UserInvitation $invitation): array => [
+                'id' => (int) $invitation->id,
+                'email' => (string) $invitation->email,
+                'name' => (string) $invitation->name,
+                'role' => (string) $invitation->role,
+                'laboratory_ids' => (array) $invitation->laboratory_ids,
+                'default_laboratory' => $invitation->defaultLaboratory ? [
+                    'id' => (int) $invitation->defaultLaboratory->id,
+                    'name' => (string) $invitation->defaultLaboratory->name,
+                ] : null,
+                'inviter' => $invitation->inviter ? [
+                    'id' => (int) $invitation->inviter->id,
+                    'name' => (string) $invitation->inviter->name,
+                ] : null,
+                'is_pending' => $invitation->isPending(),
+                'is_expired' => $invitation->isExpired(),
+                'is_accepted' => $invitation->isAccepted(),
+                'accept_url' => route('invitations.accept', ['token' => $invitation->token]),
+                'expires_at' => $invitation->expires_at->toIso8601String(),
+                'created_at' => $invitation->created_at?->toIso8601String(),
+            ]),
             'roles' => Role::orderBy('label')->get(['id', 'name', 'label']),
             'laboratories' => Laboratory::orderBy('name')->get(['id', 'name']),
             'can' => [
@@ -153,9 +150,8 @@ class UserAdministrationController extends Controller
             throw ValidationException::withMessages(['default_laboratory_id' => 'Laboratorium default harus termasuk dalam akses user.']);
         }
         $superAdminId = Role::where('name', 'super-admin')->value('id');
-        $removesSuperAdmin = $user->roles()->whereKey($superAdminId)->exists()
-            && (! in_array((int) $superAdminId, array_map('intval', $data['role_ids']), true) || ! $data['is_active']);
-        if ($removesSuperAdmin && User::where('is_active', true)->whereHas('roles', fn ($query) => $query->where('roles.id', $superAdminId))->count() <= 1) {
+        $removesSuperAdmin = $user->isLastActiveSuperAdmin() && (! in_array((int) $superAdminId, array_map('intval', $data['role_ids']), true) || ! $data['is_active']);
+        if ($removesSuperAdmin) {
             throw ValidationException::withMessages(['role_ids' => 'Super Admin aktif terakhir tidak dapat dinonaktifkan atau dihapus rolenya.']);
         }
         DB::transaction(function () use ($user, $data, $audit, $request): void {
@@ -227,9 +223,7 @@ class UserAdministrationController extends Controller
             return back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 
-        $superAdminId = Role::where('name', 'super-admin')->value('id');
-        $isSuperAdmin = $user->roles()->whereKey($superAdminId)->exists();
-        if ($isSuperAdmin && User::where('is_active', true)->whereHas('roles', fn ($q) => $q->where('roles.id', $superAdminId))->count() <= 1) {
+        if ($user->isLastActiveSuperAdmin()) {
             return back()->with('error', 'Super Admin aktif terakhir tidak dapat dihapus.');
         }
 

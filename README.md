@@ -41,13 +41,7 @@ bun run build
 
 ## Akun Super Admin awal
 
-Seeder membuat akun berikut pada seluruh environment, termasuk production:
-
-- Email: `admin@lab.test`
-- Password: `password`
-- Role: Super Admin
-
-Segera ubah password bawaan setelah login pertama di production. Menjalankan seeder kembali tidak akan mereset password akun yang sudah ada.
+Untuk membuat Super Admin awal (admin@lab.test), berikan LAB_ADMIN_INITIAL_PASSWORD acak (minimal 16 karakter) melalui environment hanya saat seeding, tanpa cache konfigurasi. Tanpa nilai ini, seeder melewati akun admin. Hapus nilai setelah provisioning. Akun yang sudah ada tidak diubah: ganti sandi bawaan lama secara manual sebelum deployment.
 
 ## Role awal
 

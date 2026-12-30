@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\MaterialUsage;
+use App\Models\StockMovement;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,6 +52,9 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
+        if ($user->isLastActiveSuperAdmin() || StockMovement::where('created_by', $user->id)->exists() || MaterialUsage::where('created_by', $user->id)->exists()) {
+            return back()->withErrors(['password' => 'Akun admin terakhir atau pemilik transaksi tidak dapat dihapus.']);
+        }
         Auth::logout();
 
         $user->delete();

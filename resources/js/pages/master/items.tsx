@@ -1,13 +1,14 @@
+import type { Unit, Option } from '@/types/options';
+import { useConfirmDelete } from '@/hooks/use-confirm-delete';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Plus, RotateCcw, Search } from 'lucide-react';
 import { useState } from 'react';
-import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
 import InputError from '@/components/input-error';
-import { PageHeading } from '@/components/page-heading';
-import { Badge } from '@/components/ui/badge';
+import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog';
+import { PageHeading } from '@/components/shared/page-heading';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { type Column, DataTable } from '@/components/ui/data-table';
+import { DataTable } from '@/components/ui/data-table';
 import {
     Dialog,
     DialogContent,
@@ -24,31 +25,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { itemColumns } from '@/features/master/components/item-columns';
+import type { Item } from '@/features/master/types';
 import { index as itemsIndex } from '@/routes/items';
-
-type Option = { id: number; name: string };
-type Unit = Option & { symbol: string };
-type Item = {
-    id: number;
-    code: string;
-    name: string;
-    item_type_id: number;
-    category_id: number | null;
-    default_unit_id: number | null;
-    inventory_mode: string;
-    minimum_stock: string | null;
-    is_active: boolean;
-    notes: string | null;
-    item_type: Option;
-    category: Option | null;
-    default_unit: Unit | null;
-    laboratories: Option[];
-};
-
-type Page<T> = {
-    data: T[];
-    links: { url: string | null; label: string; active: boolean }[];
-};
+import type { Page } from '@/types/pagination';
 
 export default function Items({
     items,
@@ -73,8 +53,9 @@ export default function Items({
 }) {
     const [open, setOpen] = useState(Boolean(editingItem));
     const [editing, setEditing] = useState<Item | null>(editingItem ?? null);
-    const [deletingItem, setDeletingItem] = useState<Item | null>(null);
-    const [isDeleting, setIsDeleting] = useState(false);
+    const deletion = useConfirmDelete<Item>(
+        (item) => `/master/items/${item.id}`,
+    );
 
     const form = useForm({
         code: editingItem?.code ?? '',
@@ -128,119 +109,11 @@ export default function Items({
         else form.post('/master/items', options);
     };
 
-    const confirmDelete = () => {
-        if (!deletingItem) return;
-        setIsDeleting(true);
-        router.delete(`/master/items/${deletingItem.id}`, {
-            preserveScroll: true,
-            onSuccess: () => setDeletingItem(null),
-            onFinish: () => setIsDeleting(false),
-        });
-    };
-
     const hasFilters = Boolean(
         filters.search || filters.item_type_id || filters.inventory_mode,
     );
 
-    const columns: Column<Item>[] = [
-        {
-            header: 'Item',
-            cell: (item) => (
-                <div className="min-w-[160px]">
-                    <p className="font-semibold text-foreground">{item.name}</p>
-                    <p className="font-mono text-xs text-muted-foreground">
-                        {item.code}
-                    </p>
-                </div>
-            ),
-        },
-        {
-            header: 'Jenis & Kategori',
-            className: 'hidden sm:table-cell',
-            cell: (item) => (
-                <div className="text-sm">
-                    <p className="text-foreground">{item.item_type?.name}</p>
-                    {item.category && (
-                        <p className="text-xs text-muted-foreground">
-                            {item.category.name}
-                        </p>
-                    )}
-                </div>
-            ),
-        },
-        {
-            header: 'Mode / Satuan',
-            className: 'hidden md:table-cell',
-            cell: (item) => (
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="outline" className="font-mono text-[11px]">
-                        {item.inventory_mode}
-                    </Badge>
-                    {item.default_unit && (
-                        <span className="text-xs text-muted-foreground">
-                            ({item.default_unit.symbol})
-                        </span>
-                    )}
-                </div>
-            ),
-        },
-        {
-            header: 'Laboratorium',
-            className: 'hidden lg:table-cell max-w-[200px]',
-            cell: (item) => (
-                <p
-                    className="truncate text-xs text-muted-foreground"
-                    title={item.laboratories.map((l) => l.name).join(', ')}
-                >
-                    {item.laboratories.length > 0
-                        ? item.laboratories.map((l) => l.name).join(', ')
-                        : '—'}
-                </p>
-            ),
-        },
-        {
-            header: 'Status',
-            cell: (item) => (
-                <Badge
-                    variant={item.is_active ? 'secondary' : 'outline'}
-                    className="text-xs"
-                >
-                    {item.is_active ? 'Aktif' : 'Nonaktif'}
-                </Badge>
-            ),
-        },
-        {
-            header: <span className="sr-only">Aksi</span>,
-            className: 'text-right whitespace-nowrap',
-            cell: (item) => (
-                <div className="flex items-center justify-end gap-1">
-                    {can.update && (
-                        <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-8 text-muted-foreground hover:text-foreground"
-                            onClick={() => show(item)}
-                            title="Edit Item"
-                        >
-                            <Pencil className="size-3.5" />
-                        </Button>
-                    )}
-                    {can.delete && (
-                        <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => setDeletingItem(item)}
-                            title="Hapus Item"
-                        >
-                            <Trash2 className="size-3.5" />
-                        </Button>
-                    )}
-                </div>
-            ),
-        },
-    ];
-
+    const columns = itemColumns(can, show, deletion.select);
     return (
         <>
             <Head title="Master Item" />
@@ -262,7 +135,7 @@ export default function Items({
                 />
 
                 <Card>
-                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_200px_180px_auto]">
+                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-2 @min-[56rem]/portal:grid-cols-[minmax(0,1fr)_200px_180px_auto]">
                         <form
                             className="relative"
                             onSubmit={(e) => {
@@ -375,7 +248,7 @@ export default function Items({
                         setOpen(value);
                     }}
                 >
-                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+                    <DialogContent className="wrap-anywhere sm:max-w-xl">
                         <form onSubmit={submit}>
                             <DialogHeader>
                                 <DialogTitle>
@@ -538,7 +411,7 @@ export default function Items({
                                     </Select>
                                 </div>
                                 {form.data.inventory_mode === 'STOCK' && (
-                                    <div className="grid gap-1.5 sm:col-span-2">
+                                    <div className="col-span-full grid gap-1.5">
                                         <Label htmlFor="item-min-stock">
                                             Stok Minimum
                                         </Label>
@@ -570,7 +443,7 @@ export default function Items({
                                         />
                                     </div>
                                 )}
-                                <fieldset className="grid gap-2 sm:col-span-2">
+                                <fieldset className="col-span-full grid gap-2">
                                     <legend className="text-sm font-medium">
                                         Laboratorium
                                     </legend>
@@ -612,7 +485,7 @@ export default function Items({
                                         message={form.errors.laboratory_ids}
                                     />
                                 </fieldset>
-                                <label className="flex min-h-10 items-center gap-2.5 rounded-lg border px-3 text-sm transition-colors hover:bg-muted/30 sm:col-span-2">
+                                <label className="col-span-full flex min-h-10 items-center gap-2.5 rounded-lg border px-3 text-sm transition-colors hover:bg-muted/30">
                                     <input
                                         type="checkbox"
                                         className="rounded border-input text-primary focus:ring-primary"
@@ -647,11 +520,8 @@ export default function Items({
                 </Dialog>
 
                 <ConfirmDeleteDialog
-                    open={Boolean(deletingItem)}
-                    onOpenChange={(v) => !v && setDeletingItem(null)}
-                    itemName={deletingItem?.name}
-                    loading={isDeleting}
-                    onConfirm={confirmDelete}
+                    {...deletion.dialog}
+                    itemName={deletion.target?.name}
                 />
             </div>
         </>

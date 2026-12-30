@@ -121,7 +121,7 @@ export default function Profile(
                                 )}
                             {/* @end-chisel-email-verification */}
 
-                            <div className="flex items-center gap-4">
+                            <div className="flex flex-wrap items-center gap-4">
                                 <Button
                                     disabled={processing}
                                     data-test="update-profile-button"

@@ -44,7 +44,7 @@ class InventoryMovementRequest extends FormRequest
             }
 
             $laboratoryId = (int) $this->input('laboratory_id');
-            if (! $this->user()?->canAccessLaboratory($laboratoryId)) {
+            if ($this->attributes->get('activeLab')?->id !== $laboratoryId) {
                 $validator->errors()->add('laboratory_id', 'Anda tidak memiliki akses ke laboratorium ini.');
             }
 

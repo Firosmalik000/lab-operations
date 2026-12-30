@@ -65,10 +65,10 @@ export default function TwoFactorRecoveryCodes({
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                <div className="flex flex-col gap-3 select-none sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 select-none sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                     <Button
                         onClick={toggleCodesVisibility}
-                        className="w-fit"
+                        className="h-auto max-w-full whitespace-normal"
                         aria-expanded={codesAreVisible}
                         aria-controls="recovery-codes-section"
                     >

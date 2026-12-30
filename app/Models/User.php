@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -73,6 +74,13 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->belongsToMany(Role::class);
     }
 
+    public function isLastActiveSuperAdmin(): bool
+    {
+        return $this->is_active && $this->hasRole('super-admin') && ! self::query()
+            ->whereKeyNot($this->id)->where('is_active', true)
+            ->whereHas('roles', fn ($query) => $query->where('name', 'super-admin'))->exists();
+    }
+
     public function hasRole(string $role): bool
     {
         return $this->roles->contains('name', $role);
@@ -108,9 +116,9 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             ->get(['laboratories.id', 'laboratories.code', 'laboratories.name']);
     }
 
-    public function resolveActiveLaboratory(?int $sessionLaboratoryId = null): ?Laboratory
+    /** @param Collection<int, Laboratory> $available */
+    public function resolveActiveLaboratory(Collection $available, ?int $sessionLaboratoryId = null): ?Laboratory
     {
-        $available = $this->accessibleLaboratories();
 
         if ($sessionLaboratoryId !== null) {
             $fromSession = $available->firstWhere('id', $sessionLaboratoryId);

@@ -7,7 +7,6 @@ use App\Actions\Inventory\UpdateStockMovementAction;
 use App\Http\Requests\InventoryMovementRequest;
 use App\Http\Requests\UpdateInventoryMovementRequest;
 use App\Models\Item;
-use App\Models\Laboratory;
 use App\Models\StockMovement;
 use App\Models\StorageLocation;
 use App\Models\Unit;
@@ -26,18 +25,8 @@ class InventoryController extends Controller
     public function stock(Request $request): Response
     {
         $laboratoryIds = $this->laboratoryIds($request);
-        $query = DB::table('item_laboratory')
-            ->join('items', 'items.id', '=', 'item_laboratory.item_id')
-            ->join('laboratories', 'laboratories.id', '=', 'item_laboratory.laboratory_id')
-            ->join('units', 'units.id', '=', 'items.default_unit_id')
+        $query = StockMovement::balances($laboratoryIds)
             ->leftJoin('item_categories', 'item_categories.id', '=', 'items.category_id')
-            ->leftJoin('stock_movements', function ($join): void {
-                $join->on('stock_movements.item_id', '=', 'items.id')
-                    ->on('stock_movements.laboratory_id', '=', 'laboratories.id')
-                    ->on('stock_movements.unit_id', '=', 'units.id');
-            })
-            ->where('items.inventory_mode', 'STOCK')
-            ->whereIn('laboratories.id', $laboratoryIds)
             ->selectRaw('items.id as item_id, items.code, items.name, items.minimum_stock, item_categories.name as category, laboratories.id as laboratory_id, laboratories.name as laboratory, units.id as unit_id, units.symbol, COALESCE(SUM(stock_movements.quantity), 0) as balance')
             ->groupBy('items.id', 'items.code', 'items.name', 'items.minimum_stock', 'item_categories.name', 'laboratories.id', 'laboratories.name', 'units.id', 'units.symbol');
 
@@ -50,8 +39,8 @@ class InventoryController extends Controller
         $query->when($request->input('status') === 'empty', fn ($q) => $q->havingRaw('COALESCE(SUM(stock_movements.quantity), 0) <= 0'));
 
         return Inertia::render('inventory/stock', [
-            'stocks' => $query->orderBy('items.name')->paginate(20)->withQueryString(),
-            'laboratories' => Laboratory::whereIn('id', $laboratoryIds)->orderBy('name')->get(['id', 'name']),
+            'stocks' => $query->orderBy('items.name')->orderBy('items.id')->paginate(20)->withQueryString(),
+            'laboratories' => $this->activeLabOptions($request),
             'filters' => $request->only(['search', 'laboratory_id', 'status']),
             'can' => [
                 'update' => $request->user()->can('items.update'),
@@ -68,9 +57,9 @@ class InventoryController extends Controller
         $query->when($request->filled('laboratory_id'), fn ($q) => $q->where('laboratory_id', $request->integer('laboratory_id')));
 
         return Inertia::render('inventory/movements', [
-            'movements' => $query->latest('created_at')->paginate(20)->withQueryString(),
+            'movements' => $query->latest('created_at')->latest('id')->paginate(20)->withQueryString(),
             'filters' => $request->only(['type', 'laboratory_id']),
-            'laboratories' => Laboratory::whereIn('id', $this->laboratoryIds($request))->orderBy('name')->get(['id', 'name']),
+            'laboratories' => $this->activeLabOptions($request),
             'can' => [
                 'create' => $request->user()->canAny(['inventory.opening', 'inventory.receive', 'inventory.adjust']),
                 'update' => $request->user()->can('inventory.update'),
@@ -110,7 +99,7 @@ class InventoryController extends Controller
         return Inertia::render('inventory/create', [
             'type' => $stockMovement->type->value,
             'movement' => $stockMovement,
-            ...$this->formOptions($request),
+            ...$this->formOptions($request, $stockMovement->item_id),
         ]);
     }
 
@@ -124,10 +113,10 @@ class InventoryController extends Controller
 
     public function destroy(Request $request, StockMovement $stockMovement, AuditService $audit): RedirectResponse
     {
-        $this->assertManualMovementAccess($request, $stockMovement);
-        $old = $stockMovement->toArray();
-
-        DB::transaction(function () use ($stockMovement, $audit, $request, $old): void {
+        DB::transaction(function () use ($stockMovement, $audit, $request): void {
+            $stockMovement = StockMovement::query()->lockForUpdate()->findOrFail($stockMovement->id);
+            $this->assertManualMovementAccess($request, $stockMovement);
+            $old = $stockMovement->toArray();
             $audit->record('delete', $stockMovement, $old, null, $request);
             $stockMovement->delete();
         });
@@ -136,23 +125,23 @@ class InventoryController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function formOptions(Request $request): array
+    private function formOptions(Request $request, int $selected = 0): array
     {
         $laboratoryIds = $this->laboratoryIds($request);
 
         return [
-            'laboratories' => Laboratory::whereIn('id', $laboratoryIds)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'items' => Item::query()->active()->where('inventory_mode', 'STOCK')
+            'laboratories' => $this->activeLabOptions($request),
+            'items' => $this->optionsPage($request, Item::select(['id', 'code', 'name', 'default_unit_id'])->active()->where('inventory_mode', 'STOCK')
                 ->whereHas('laboratories', fn ($query) => $query->whereIn('laboratories.id', $laboratoryIds))
-                ->with(['defaultUnit:id,name,symbol', 'laboratories:id'])->orderBy('name')->get(['id', 'code', 'name', 'default_unit_id']),
-            'units' => Unit::where('is_active', true)->orderBy('name')->get(['id', 'name', 'symbol']),
-            'locations' => StorageLocation::where('is_active', true)->orderBy('name')->get(['id', 'laboratory_id', 'name']),
+                ->with('defaultUnit:id,name,symbol'), $selected),
+            'units' => fn () => Unit::where('is_active', true)->orderBy('name')->get(['id', 'name', 'symbol']),
+            'locations' => fn () => StorageLocation::where('is_active', true)->where(fn ($q) => $q->whereNull('laboratory_id')->orWhereIn('laboratory_id', $laboratoryIds))->orderBy('name')->get(['id', 'laboratory_id', 'name']),
         ];
     }
 
     private function assertManualMovementAccess(Request $request, StockMovement $movement): void
     {
-        abort_unless($request->user()->canAccessLaboratory($movement->laboratory_id), 403);
+        abort_unless($this->activeLaboratory($request)?->id === $movement->laboratory_id, 403);
         abort_if($movement->reference_type !== null || ! in_array($movement->type->value, self::MANUAL_MOVEMENT_TYPES, true), 409, 'Mutasi otomatis harus dikelola dari transaksi sumbernya.');
     }
 }

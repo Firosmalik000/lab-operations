@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Item;
 use App\Models\ItemCategory;
-use App\Models\Laboratory;
 use App\Models\User;
 use App\Services\ReportService;
+use App\Support\Csv;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -22,14 +22,16 @@ class ReportController extends Controller
         $laboratoryIds = $this->laboratoryIds($request);
 
         return Inertia::render('reports/index', [
-            'rows' => $reports->query($request, $laboratoryIds)->paginate(25)->withQueryString(),
+            'rows' => fn () => $reports->query($request, $laboratoryIds)->paginate(25)->withQueryString(),
             'columns' => $reports->columns($type),
             'reportTypes' => ReportService::TYPES,
             'filters' => $filters,
-            'laboratories' => Laboratory::whereIn('id', $laboratoryIds)->orderBy('name')->get(['id', 'name']),
-            'items' => Item::whereHas('laboratories', fn ($query) => $query->whereIn('laboratories.id', $laboratoryIds))->orderBy('name')->get(['id', 'code', 'name']),
-            'categories' => ItemCategory::orderBy('name')->get(['id', 'name']),
-            'users' => User::whereHas('laboratories', fn ($query) => $query->whereIn('laboratories.id', $laboratoryIds))->orderBy('name')->get(['id', 'name']),
+            'laboratories' => fn () => $this->activeLabOptions($request),
+            'items' => $this->optionsPage($request, Item::select(['id', 'code', 'name'])
+                ->whereHas('laboratories', fn ($query) => $query->whereIn('laboratories.id', $laboratoryIds)), $request->integer('item_id')),
+            'categories' => fn () => ItemCategory::orderBy('name')->get(['id', 'name']),
+            'users' => $this->optionsPage($request, User::select(['id', 'name'])
+                ->whereHas('laboratories', fn ($query) => $query->whereIn('laboratories.id', $laboratoryIds)), $request->integer('user_id')),
         ]);
     }
 
@@ -48,7 +50,7 @@ class ReportController extends Controller
             fwrite($handle, "\xEF\xBB\xBF");
             fputcsv($handle, array_values($columns));
             foreach ($rows as $row) {
-                fputcsv($handle, array_map(fn (string $key): string => $this->safeCsv((string) ($row->{$key} ?? '')), array_keys($columns)));
+                fputcsv($handle, array_map(fn (string $key): string => Csv::text((string) ($row->{$key} ?? '')), array_keys($columns)));
             }
             fclose($handle);
         }, $type.'-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

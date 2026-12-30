@@ -7,6 +7,7 @@ use App\Enums\MaterialUsageStatus;
 use App\Enums\StockMovementType;
 use App\Models\Item;
 use App\Models\MaterialUsage;
+use App\Models\MaterialUsageItem;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Services\AuditService;
@@ -37,7 +38,7 @@ class CreateMaterialUsageAction
             $date = Carbon::parse($data['usage_date']);
             if ($existingUsage !== null) {
                 $existingUsage = MaterialUsage::whereKey($existingUsage->id)->lockForUpdate()->firstOrFail();
-                abort_unless($actor->can('material-usage.update') && $actor->canAccessLaboratory($existingUsage->laboratory_id), 403);
+                abort_unless($actor->can('material-usage.update') && $existingUsage->laboratory_id === $data['laboratory_id'], 403);
                 if (! in_array($existingUsage->status, [MaterialUsageStatus::Draft, MaterialUsageStatus::Voided], true)) {
                     throw ValidationException::withMessages(['status' => 'Hanya transaksi DRAFT atau VOIDED yang dapat diubah.']);
                 }
@@ -78,26 +79,31 @@ class CreateMaterialUsageAction
             }
 
             $items = Item::whereIn('id', collect($data['items'])->pluck('item_id'))->lockForUpdate()->get()->keyBy('id');
+            $details = [];
+            $movements = [];
+            $now = now();
             foreach ($data['items'] as $line) {
-                $usage->items()->create($line);
-                $item = $items->get((int) $line['item_id']);
-
-                if ($usage->status === MaterialUsageStatus::Submitted && $item->inventory_mode === InventoryMode::Stock) {
-                    $usage->morphMany(StockMovement::class, 'reference')->create([
-                        'item_id' => $item->id,
-                        'laboratory_id' => $usage->laboratory_id,
-                        'type' => StockMovementType::Usage,
-                        'quantity' => -abs((float) $line['quantity']),
-                        'unit_id' => $line['unit_id'],
-                        'notes' => "Penggunaan {$usage->number}",
-                        'created_by' => $actor->id,
-                    ]);
+                $item = $items->get($line['item_id']);
+                $details[] = $line + ['material_usage_id' => $usage->id, 'created_at' => $now, 'updated_at' => $now];
+                if ($usage->status !== MaterialUsageStatus::Submitted || $item->inventory_mode !== InventoryMode::Stock) {
+                    continue;
                 }
+                $movements[] = [
+                    'item_id' => $item->id, 'laboratory_id' => $usage->laboratory_id,
+                    'type' => StockMovementType::Usage->value, 'quantity' => '-'.$line['quantity'],
+                    'unit_id' => $line['unit_id'], 'reference_type' => $usage->getMorphClass(),
+                    'reference_id' => $usage->id, 'notes' => "Penggunaan {$usage->number}",
+                    'created_by' => $actor->id, 'created_at' => $now,
+                ];
             }
+            MaterialUsageItem::insert($details);
+            if ($movements !== []) {
+                StockMovement::insert($movements);
+            }
+            $usage->refresh()->load('items');
+            $this->audit->record($existingUsage ? 'update' : 'create', $usage, $before, $usage->toArray(), request());
 
-            $this->audit->record($existingUsage ? 'update' : 'create', $usage, $before, $usage->fresh()->load('items')->toArray(), request());
-
-            return $usage->load(['items.item', 'items.unit', 'laboratory', 'creator']);
+            return $usage;
         }, 3);
     }
 }

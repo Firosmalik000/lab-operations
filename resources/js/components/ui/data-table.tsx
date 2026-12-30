@@ -1,6 +1,7 @@
+import type { PaginationLink } from '@/types/pagination';
 import type { ReactNode } from 'react';
-import { EmptyState } from '@/components/empty-state';
-import { Pagination } from '@/components/pagination';
+import { EmptyState } from '@/components/shared/empty-state';
+import { Pagination } from '@/components/shared/pagination';
 import {
     Table,
     TableBody,
@@ -21,8 +22,8 @@ export interface Column<T> {
 interface DataTableProps<T> {
     data: T[];
     columns: Column<T>[];
-    keyExtractor: (item: T) => string | number;
-    paginationLinks?: { url: string | null; label: string; active: boolean }[];
+    keyExtractor: (item: T, index: number) => string | number;
+    paginationLinks?: PaginationLink[];
     toolbar?: ReactNode;
     emptyTitle?: string;
     emptyDescription?: string;
@@ -39,7 +40,7 @@ export function DataTable<T>({
     emptyDescription,
 }: DataTableProps<T>) {
     return (
-        <div className="flex flex-col gap-4">
+        <div className="records flex min-w-0 max-w-full flex-col gap-4">
             {toolbar && <div className="w-full">{toolbar}</div>}
 
             <div className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs">
@@ -48,7 +49,7 @@ export function DataTable<T>({
                         <EmptyState title={emptyTitle} description={emptyDescription} />
                     </div>
                 ) : (
-                    <Table>
+                    <Table className="record-table">
                         <TableHeader>
                             <TableRow>
                                 {columns.map((column, idx) => (
@@ -63,13 +64,16 @@ export function DataTable<T>({
                         </TableHeader>
                         <TableBody>
                             {data.map((row, index) => (
-                                <TableRow key={keyExtractor(row)}>
+                                <TableRow key={keyExtractor(row, index)}>
                                     {columns.map((column, colIdx) => (
                                         <TableCell
                                             key={colIdx}
                                             className={column.className}
                                         >
-                                            {column.cell(row, index)}
+                                            {typeof column.header === 'string' && (
+                                                <span aria-hidden="true" className="record-label hidden">{column.header}</span>
+                                            )}
+                                            <div className="record-value">{column.cell(row, index)}</div>
                                         </TableCell>
                                     ))}
                                 </TableRow>

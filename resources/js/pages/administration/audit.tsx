@@ -1,7 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Eye, RotateCcw, Search } from 'lucide-react';
 import { useState } from 'react';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeading } from '@/components/shared/page-heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { index as auditIndex } from '@/routes/audit';
+import type { Page } from '@/types/pagination';
 
 type Log = {
     id: number;
@@ -25,11 +26,6 @@ type Log = {
     ip_address: string | null;
     created_at: string;
     actor: { name: string; email: string } | null;
-};
-
-type Page<T> = {
-    data: T[];
-    links: { url: string | null; label: string; active: boolean }[];
 };
 
 export default function Audit({
@@ -69,7 +65,7 @@ export default function Audit({
         {
             header: 'Aktor',
             cell: (log) => (
-                <div className="min-w-[140px]">
+                <div className="min-w-0 wrap-anywhere @min-[46rem]/records:min-w-36">
                     <p className="font-medium text-foreground">
                         {log.actor?.name ?? 'Sistem'}
                     </p>
@@ -133,7 +129,7 @@ export default function Audit({
                 <Card>
                     <CardContent className="flex flex-wrap items-center gap-3 p-3.5">
                         <form
-                            className="relative max-w-md flex-1"
+                            className="relative max-w-md min-w-0 flex-1 basis-56"
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 router.get(
@@ -184,7 +180,7 @@ export default function Audit({
                     open={Boolean(selected)}
                     onOpenChange={(open) => !open && setSelected(null)}
                 >
-                    <DialogContent className="sm:max-w-2xl">
+                    <DialogContent className="wrap-anywhere sm:max-w-2xl">
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2">
                                 <span>Detail Audit:</span>
@@ -224,7 +220,7 @@ export default function Audit({
                                     <p className="mb-1 text-xs font-semibold text-muted-foreground">
                                         Sebelum
                                     </p>
-                                    <pre className="max-h-64 overflow-auto rounded-lg border bg-muted/20 p-3 font-mono text-xs">
+                                    <pre className="max-h-[min(40dvh,16rem)] min-w-0 overflow-auto overscroll-contain rounded-lg border bg-muted/20 p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
                                         {selected?.old_values
                                             ? JSON.stringify(
                                                   selected.old_values,
@@ -238,7 +234,7 @@ export default function Audit({
                                     <p className="mb-1 text-xs font-semibold text-muted-foreground">
                                         Sesudah
                                     </p>
-                                    <pre className="max-h-64 overflow-auto rounded-lg border bg-muted/20 p-3 font-mono text-xs">
+                                    <pre className="max-h-[min(40dvh,16rem)] min-w-0 overflow-auto overscroll-contain rounded-lg border bg-muted/20 p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
                                         {selected?.new_values
                                             ? JSON.stringify(
                                                   selected.new_values,

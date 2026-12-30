@@ -1,4 +1,7 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { UsageStatusBadge } from '@/features/material-usage/components/usage-status-badge';
+import type { UsageStatus } from '@/features/material-usage/types';
+import { useConfirmDelete } from '@/hooks/use-confirm-delete';
+import { Head, Link, useForm } from '@inertiajs/react';
 import {
     ArrowLeft,
     Ban,
@@ -9,9 +12,9 @@ import {
     UserRound,
 } from 'lucide-react';
 import { useState } from 'react';
-import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
+import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog';
 import InputError from '@/components/input-error';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeading } from '@/components/shared/page-heading';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -44,7 +47,7 @@ type Usage = {
     usage_date: string;
     purpose: string | null;
     notes: string | null;
-    status: string;
+    status: UsageStatus;
     void_reason: string | null;
     voided_at: string | null;
     laboratory: { name: string };
@@ -65,8 +68,9 @@ export default function UsageShow({
     canDelete?: boolean;
 }) {
     const [open, setOpen] = useState(false);
-    const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-    const [isDeleting, setIsDeleting] = useState(false);
+    const deletion = useConfirmDelete<Usage>(
+        (item) => `/material-usages/${item.id}`,
+    );
     const form = useForm({ reason: '' });
 
     const submitVoid = (event: React.FormEvent) => {
@@ -77,18 +81,10 @@ export default function UsageShow({
         });
     };
 
-    const handleDeleteDraft = () => {
-        setIsDeleting(true);
-        router.delete(`/material-usages/${usage.id}`, {
-            preserveScroll: true,
-            onFinish: () => setIsDeleting(false),
-        });
-    };
-
     return (
         <>
             <Head title={usage.number} />
-            <div className="flex w-full flex-col gap-6 p-4 sm:p-6 lg:p-8">
+            <div className="flex w-full flex-col gap-6 p-4 wrap-anywhere sm:p-6 lg:p-8">
                 <PageHeading
                     title={usage.number}
                     actions={
@@ -118,9 +114,7 @@ export default function UsageShow({
                                         variant="outline"
                                         size="sm"
                                         className="text-destructive hover:bg-destructive/10"
-                                        onClick={() =>
-                                            setConfirmDeleteOpen(true)
-                                        }
+                                        onClick={() => deletion.select(usage)}
                                     >
                                         <Trash2 className="size-4" />
                                         {usage.status === 'VOIDED'
@@ -153,7 +147,7 @@ export default function UsageShow({
                     </Alert>
                 )}
                 <Card>
-                    <CardContent className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
+                    <CardContent className="grid gap-5 p-5 @min-[32rem]/portal:grid-cols-2 @min-[58rem]/portal:grid-cols-4">
                         <div>
                             <p className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <CalendarDays
@@ -194,18 +188,12 @@ export default function UsageShow({
                             <p className="text-sm text-muted-foreground">
                                 Status
                             </p>
-                            <Badge
+                            <UsageStatusBadge
+                                status={usage.status}
                                 className="mt-1"
-                                variant={
-                                    usage.status === 'VOIDED'
-                                        ? 'destructive'
-                                        : 'secondary'
-                                }
-                            >
-                                {usage.status}
-                            </Badge>
+                            />
                         </div>
-                        <div className="sm:col-span-2 lg:col-span-4">
+                        <div className="col-span-full">
                             <p className="text-sm text-muted-foreground">
                                 Keperluan
                             </p>
@@ -223,7 +211,7 @@ export default function UsageShow({
                         <CardTitle>Bahan yang Digunakan</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="hidden overflow-hidden rounded-lg border md:block">
+                        <div className="hidden overflow-hidden rounded-lg border @min-[46rem]/portal:block">
                             <table className="w-full text-sm">
                                 <thead className="bg-muted/50 text-left">
                                     <tr>
@@ -268,13 +256,13 @@ export default function UsageShow({
                                 </tbody>
                             </table>
                         </div>
-                        <div className="grid gap-3 md:hidden">
+                        <div className="grid gap-3 @min-[46rem]/portal:hidden">
                             {usage.items.map((line) => (
                                 <div
                                     key={line.id}
                                     className="rounded-lg border p-4"
                                 >
-                                    <div className="flex items-start justify-between gap-3">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
                                         <div>
                                             <p className="font-medium">
                                                 {line.item.name}
@@ -348,8 +336,7 @@ export default function UsageShow({
                 </Dialog>
 
                 <ConfirmDeleteDialog
-                    open={confirmDeleteOpen}
-                    onOpenChange={setConfirmDeleteOpen}
+                    {...deletion.dialog}
                     itemName={usage.number}
                     title={
                         usage.status === 'VOIDED'
@@ -357,8 +344,6 @@ export default function UsageShow({
                             : 'Hapus Draf Penggunaan'
                     }
                     description="Transaksi penggunaan ini akan dihapus permanen beserta seluruh item dan movement stok terkait."
-                    loading={isDeleting}
-                    onConfirm={handleDeleteDraft}
                 />
             </div>
         </>

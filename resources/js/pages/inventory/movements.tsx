@@ -1,8 +1,10 @@
+import type { Option } from '@/types/options';
+import { useConfirmDelete } from '@/hooks/use-confirm-delete';
 import { Head, Link, router } from '@inertiajs/react';
 import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
-import { useState } from 'react';
-import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
-import { PageHeading } from '@/components/page-heading';
+
+import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog';
+import { PageHeading } from '@/components/shared/page-heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -15,6 +17,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { movements as inventoryMovements } from '@/routes/inventory';
+import type { Page } from '@/types/pagination';
 
 type Movement = {
     id: number;
@@ -28,11 +31,6 @@ type Movement = {
     laboratory: { name: string };
     unit: { symbol: string };
     creator: { name: string };
-};
-
-type Page<T> = {
-    data: T[];
-    links: { url: string | null; label: string; active: boolean }[];
 };
 
 const types = [
@@ -53,13 +51,12 @@ export default function Movements({
 }: {
     movements: Page<Movement>;
     filters: Record<string, string>;
-    laboratories: { id: number; name: string }[];
+    laboratories: Option[];
     can: { create: boolean; update: boolean; delete: boolean };
 }) {
-    const [deletingMovement, setDeletingMovement] = useState<Movement | null>(
-        null,
+    const deletion = useConfirmDelete<Movement>(
+        (item) => `/inventory/movements/${item.id}`,
     );
-    const [isDeleting, setIsDeleting] = useState(false);
 
     const apply = (data: Record<string, string>) =>
         router.get(
@@ -71,16 +68,6 @@ export default function Movements({
     const hasFilters = Boolean(filters.laboratory_id || filters.type);
     const isManual = (movement: Movement) =>
         movement.reference_type === null && manualTypes.includes(movement.type);
-
-    const confirmDelete = () => {
-        if (!deletingMovement) return;
-        setIsDeleting(true);
-        router.delete(`/inventory/movements/${deletingMovement.id}`, {
-            preserveScroll: true,
-            onSuccess: () => setDeletingMovement(null),
-            onFinish: () => setIsDeleting(false),
-        });
-    };
 
     const getTypeBadgeVariant = (type: string) => {
         if (['RECEIVING', 'OPENING', 'ADJUSTMENT_IN'].includes(type))
@@ -114,7 +101,7 @@ export default function Movements({
         {
             header: 'Item',
             cell: (m) => (
-                <div className="min-w-[140px]">
+                <div className="min-w-0 wrap-anywhere @min-[46rem]/records:min-w-[140px]">
                     <p className="font-semibold text-foreground">
                         {m.item.name}
                     </p>
@@ -190,7 +177,7 @@ export default function Movements({
                             size="icon"
                             variant="ghost"
                             className="size-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => setDeletingMovement(movement)}
+                            onClick={() => deletion.select(movement)}
                             title="Hapus Mutasi"
                         >
                             <Trash2 className="size-3.5" />
@@ -220,7 +207,7 @@ export default function Movements({
                 />
 
                 <Card>
-                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-2 lg:grid-cols-[220px_220px_auto]">
+                    <CardContent className="grid gap-3 p-3.5 sm:grid-cols-2 @min-[44rem]/portal:grid-cols-[minmax(0,220px)_minmax(0,220px)_auto]">
                         <Select
                             value={filters.laboratory_id || 'all'}
                             onValueChange={(v) =>
@@ -288,17 +275,14 @@ export default function Movements({
                 />
 
                 <ConfirmDeleteDialog
-                    open={Boolean(deletingMovement)}
-                    onOpenChange={(open) => !open && setDeletingMovement(null)}
+                    {...deletion.dialog}
                     itemName={
-                        deletingMovement
-                            ? `${deletingMovement.type} — ${deletingMovement.item.name}`
+                        deletion.target
+                            ? `${deletion.target.type} — ${deletion.target.item.name}`
                             : undefined
                     }
                     title="Hapus Pergerakan Stok"
                     description="Pergerakan stok ini akan dihapus permanen dan saldo stok akan dihitung ulang secara otomatis."
-                    loading={isDeleting}
-                    onConfirm={confirmDelete}
                 />
             </div>
         </>

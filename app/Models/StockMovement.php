@@ -6,8 +6,11 @@ use App\Enums\StockMovementType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
+ * @property string $quantity
  * @property StockMovementType $type
  */
 class StockMovement extends Model
@@ -18,6 +21,19 @@ class StockMovement extends Model
         'item_id', 'laboratory_id', 'storage_location_id', 'type', 'quantity',
         'unit_id', 'reference_type', 'reference_id', 'notes', 'created_by', 'created_at',
     ];
+
+    /** @param array<int,int> $laboratoryIds */
+    public static function balances(array $laboratoryIds): Builder
+    {
+        return DB::table('item_laboratory')
+            ->join('items', 'items.id', '=', 'item_laboratory.item_id')
+            ->join('laboratories', 'laboratories.id', '=', 'item_laboratory.laboratory_id')
+            ->join('units', 'units.id', '=', 'items.default_unit_id')
+            ->leftJoin('stock_movements', function ($join): void {
+                $join->on('stock_movements.item_id', '=', 'items.id')->on('stock_movements.laboratory_id', '=', 'laboratories.id')->on('stock_movements.unit_id', '=', 'units.id');
+            })
+            ->where('items.inventory_mode', 'STOCK')->whereIn('laboratories.id', $laboratoryIds);
+    }
 
     protected function casts(): array
     {

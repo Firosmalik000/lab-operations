@@ -57,7 +57,7 @@ class MasterDataController extends Controller
             'records' => $query->orderBy('name')->paginate(20)->withQueryString(),
             'filters' => $request->only('search'),
             'itemTypes' => $resource === 'categories' ? ItemType::orderBy('name')->get(['id', 'name']) : [],
-            'laboratories' => $resource === 'storage-locations' ? Laboratory::whereIn('id', $this->laboratoryIds($request))->orderBy('name')->get(['id', 'name']) : [],
+            'laboratories' => $resource === 'storage-locations' ? $this->activeLabOptions($request) : [],
         ]);
     }
 

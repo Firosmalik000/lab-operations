@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\StockMovement;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -70,8 +71,8 @@ class ReportService
             ->join('laboratories', 'laboratories.id', '=', 'material_usages.laboratory_id')
             ->join('users', 'users.id', '=', 'material_usages.created_by')
             ->whereIn('material_usages.laboratory_id', $laboratoryIds)
-            ->when($request->filled('date_from'), fn ($query) => $query->whereDate('material_usages.usage_date', '>=', $request->date('date_from')))
-            ->when($request->filled('date_to'), fn ($query) => $query->whereDate('material_usages.usage_date', '<=', $request->date('date_to')))
+            ->when($request->filled('date_from'), fn ($query) => $query->where('material_usages.usage_date', '>=', $request->date('date_from')?->toDateString()))
+            ->when($request->filled('date_to'), fn ($query) => $query->where('material_usages.usage_date', '<', $request->date('date_to')?->addDay()->toDateString()))
             ->when($request->filled('laboratory_id'), fn ($query) => $query->where('material_usages.laboratory_id', $request->integer('laboratory_id')))
             ->when($request->filled('item_id'), fn ($query) => $query->where('items.id', $request->integer('item_id')))
             ->when($request->filled('category_id'), fn ($query) => $query->where('items.category_id', $request->integer('category_id')))
@@ -83,7 +84,7 @@ class ReportService
     {
         return $this->usageBase($request, $laboratoryIds)
             ->select(['material_usages.number', 'material_usages.usage_date as date', 'material_usages.status', 'laboratories.name as laboratory', 'items.name as item', 'material_usage_items.quantity', 'units.symbol', 'users.name as user'])
-            ->orderByDesc('material_usages.usage_date')->orderByDesc('material_usages.id');
+            ->orderByDesc('material_usages.usage_date')->orderByDesc('material_usages.id')->orderBy('material_usage_items.id');
     }
 
     /**
@@ -98,7 +99,7 @@ class ReportService
             ->where('material_usages.status', 'SUBMITTED')
             ->select($select)->addSelect('units.symbol')->selectRaw('SUM(material_usage_items.quantity) as quantity')
             ->groupBy(array_merge([$groupKey], $selectedColumns, ['units.id', 'units.symbol']))
-            ->orderByDesc('quantity');
+            ->orderByDesc('quantity')->orderBy($groupKey)->orderBy('units.id');
     }
 
     /** @param array<int, int> $laboratoryIds */
@@ -110,27 +111,20 @@ class ReportService
             ->join('units', 'units.id', '=', 'stock_movements.unit_id')
             ->join('users', 'users.id', '=', 'stock_movements.created_by')
             ->whereIn('stock_movements.laboratory_id', $laboratoryIds)
-            ->when($request->filled('date_from'), fn ($query) => $query->whereDate('stock_movements.created_at', '>=', $request->date('date_from')))
-            ->when($request->filled('date_to'), fn ($query) => $query->whereDate('stock_movements.created_at', '<=', $request->date('date_to')))
+            ->when($request->filled('date_from'), fn ($query) => $query->where('stock_movements.created_at', '>=', $request->date('date_from')?->startOfDay()))
+            ->when($request->filled('date_to'), fn ($query) => $query->where('stock_movements.created_at', '<', $request->date('date_to')?->startOfDay()->addDay()))
             ->when($request->filled('laboratory_id'), fn ($query) => $query->where('stock_movements.laboratory_id', $request->integer('laboratory_id')))
             ->when($request->filled('item_id'), fn ($query) => $query->where('items.id', $request->integer('item_id')))
             ->when($request->filled('category_id'), fn ($query) => $query->where('items.category_id', $request->integer('category_id')))
             ->when($request->filled('user_id'), fn ($query) => $query->where('users.id', $request->integer('user_id')))
             ->selectRaw('stock_movements.created_at as date, laboratories.name as laboratory, items.name as item, stock_movements.type as movement_type, stock_movements.quantity, units.symbol, users.name as user')
-            ->orderByDesc('stock_movements.created_at');
+            ->orderByDesc('stock_movements.created_at')->orderByDesc('stock_movements.id');
     }
 
     /** @param array<int, int> $laboratoryIds */
     private function stock(Request $request, array $laboratoryIds, bool $lowOnly): Builder
     {
-        $query = DB::table('item_laboratory')
-            ->join('items', 'items.id', '=', 'item_laboratory.item_id')
-            ->join('laboratories', 'laboratories.id', '=', 'item_laboratory.laboratory_id')
-            ->join('units', 'units.id', '=', 'items.default_unit_id')
-            ->leftJoin('stock_movements', function ($join): void {
-                $join->on('stock_movements.item_id', '=', 'items.id')->on('stock_movements.laboratory_id', '=', 'laboratories.id')->on('stock_movements.unit_id', '=', 'units.id');
-            })
-            ->where('items.inventory_mode', 'STOCK')->whereIn('laboratories.id', $laboratoryIds)
+        $query = StockMovement::balances($laboratoryIds)
             ->when($request->filled('laboratory_id'), fn ($builder) => $builder->where('laboratories.id', $request->integer('laboratory_id')))
             ->when($request->filled('item_id'), fn ($builder) => $builder->where('items.id', $request->integer('item_id')))
             ->when($request->filled('category_id'), fn ($builder) => $builder->where('items.category_id', $request->integer('category_id')))
@@ -141,6 +135,6 @@ class ReportService
             $query->whereNotNull('items.minimum_stock')->havingRaw('COALESCE(SUM(stock_movements.quantity), 0) <= items.minimum_stock');
         }
 
-        return $query->orderBy('items.name');
+        return $query->orderBy('items.name')->orderBy('items.id');
     }
 }

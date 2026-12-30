@@ -1,3 +1,10 @@
+import { UsageStatusBadge } from '@/features/material-usage/components/usage-status-badge';
+import {
+    usageStatuses,
+    type UsageStatus,
+} from '@/features/material-usage/types';
+import type { Option } from '@/types/options';
+import { useConfirmDelete } from '@/hooks/use-confirm-delete';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     Calendar,
@@ -11,10 +18,10 @@ import {
     Search,
     Trash2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
-import { PageHeading } from '@/components/page-heading';
-import { Badge } from '@/components/ui/badge';
+import { useState } from 'react';
+import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog';
+import { PageHeading } from '@/components/shared/page-heading';
+
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { type Column, DataTable } from '@/components/ui/data-table';
@@ -26,56 +33,25 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { type MatrixData, MonthlyMatrixView } from './monthly-matrix';
+import {
+    type MatrixData,
+    MonthlyMatrixView,
+} from '@/features/material-usage/components/monthly-matrix';
+import {
+    getDefaultDateRange,
+    formatDate,
+} from '@/features/material-usage/dates';
+import type { Page } from '@/types/pagination';
 
 type Usage = {
     id: number;
     number: string;
     usage_date: string;
     purpose: string | null;
-    status: string;
+    status: UsageStatus;
     items_count: number;
     laboratory: { name: string };
     creator: { name: string };
-};
-
-type Page<T> = {
-    data: T[];
-    links: { url: string | null; label: string; active: boolean }[];
-    from?: number | null;
-    to?: number | null;
-    total?: number;
-    current_page?: number;
-    per_page?: number;
-};
-
-const getDefaultDateRange = () => {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const start = `${year}-${pad(month + 1)}-01`;
-    const lastDay = new Date(year, month + 1, 0).getDate();
-    const end = `${year}-${pad(month + 1)}-${pad(lastDay)}`;
-    return { start, end };
-};
-
-const formatDate = (dateStr: string) => {
-    if (!dateStr) return '—';
-    try {
-        const [year, month, day] = dateStr.split('-');
-        if (year && month && day) {
-            const date = new Date(Number(year), Number(month) - 1, Number(day));
-            return new Intl.DateTimeFormat('id-ID', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-            }).format(date);
-        }
-        return dateStr;
-    } catch {
-        return dateStr;
-    }
 };
 
 export default function UsageIndex({
@@ -85,29 +61,20 @@ export default function UsageIndex({
     laboratories,
     can,
 }: {
-    usages: Page<Usage>;
+    usages: Page<Usage> | null;
     filters: Record<string, string>;
     matrixData?: MatrixData | null;
-    laboratories: { id: number; name: string }[];
+    laboratories: Option[];
     can: { create: boolean; update: boolean; delete: boolean };
 }) {
     const viewMode = filters.view === 'matrix' ? 'matrix' : 'table';
     const defaultDates = getDefaultDateRange();
     const [search, setSearch] = useState(filters.search ?? '');
-    const [dateFrom, setDateFrom] = useState(
-        filters.date_from ?? defaultDates.start,
+    const dateFrom = filters.date_from ?? '';
+    const dateTo = filters.date_to ?? '';
+    const deletion = useConfirmDelete<Usage>(
+        (item) => `/material-usages/${item.id}`,
     );
-    const [dateTo, setDateTo] = useState(filters.date_to ?? defaultDates.end);
-    const [deletingUsage, setDeletingUsage] = useState<Usage | null>(null);
-    const [isDeleting, setIsDeleting] = useState(false);
-
-    useEffect(() => {
-        setDateFrom(filters.date_from ?? defaultDates.start);
-    }, [filters.date_from, defaultDates.start]);
-
-    useEffect(() => {
-        setDateTo(filters.date_to ?? defaultDates.end);
-    }, [filters.date_to, defaultDates.end]);
 
     const apply = (data: Record<string, string>) =>
         router.get(
@@ -117,12 +84,10 @@ export default function UsageIndex({
         );
 
     const handleDateFromChange = (value: string) => {
-        setDateFrom(value);
         apply({ date_from: value });
     };
 
     const handleDateToChange = (value: string) => {
-        setDateTo(value);
         apply({ date_to: value });
     };
 
@@ -132,23 +97,17 @@ export default function UsageIndex({
         const month = String(now.getMonth() + 1).padStart(2, '0');
         const day = String(now.getDate()).padStart(2, '0');
         const todayStr = `${year}-${month}-${day}`;
-        setDateFrom(todayStr);
-        setDateTo(todayStr);
         apply({ date_from: todayStr, date_to: todayStr });
     };
 
     const setCurrentMonth = () => {
         const { start, end } = getDefaultDateRange();
-        setDateFrom(start);
-        setDateTo(end);
         apply({ date_from: start, date_to: end });
     };
 
     const resetFilters = () => {
         const { start, end } = getDefaultDateRange();
         setSearch('');
-        setDateFrom(start);
-        setDateTo(end);
         router.get(
             '/material-usages',
             {
@@ -171,49 +130,15 @@ export default function UsageIndex({
         isCustomDate,
     );
 
-    const confirmDelete = () => {
-        if (!deletingUsage) return;
-        setIsDeleting(true);
-        router.delete(`/material-usages/${deletingUsage.id}`, {
-            preserveScroll: true,
-            onSuccess: () => setDeletingUsage(null),
-            onFinish: () => setIsDeleting(false),
-        });
-    };
-
-    const getStatusBadge = (status: string) => {
-        switch (status) {
-            case 'VOIDED':
-                return (
-                    <Badge variant="destructive" className="text-xs">
-                        VOIDED
-                    </Badge>
-                );
-            case 'DRAFT':
-                return (
-                    <Badge variant="outline" className="text-xs">
-                        DRAFT
-                    </Badge>
-                );
-            case 'SUBMITTED':
-            default:
-                return (
-                    <Badge variant="secondary" className="text-xs">
-                        SUBMITTED
-                    </Badge>
-                );
-        }
-    };
-
     const columns: Column<Usage>[] = [
         {
             header: 'No',
-            className: 'w-[80px] whitespace-nowrap',
+            className: 'whitespace-nowrap',
             headerClassName: 'w-[80px]',
             cell: (usage, index) => {
-                const rowNumber = (usages.from ?? 1) + index;
+                const rowNumber = (usages?.from ?? 1) + index;
                 return (
-                    <div className="flex items-center gap-1.5">
+                    <div className="grid w-full min-w-0 grid-cols-1 items-center gap-1.5 @min-[26rem]/portal:w-auto @min-[26rem]/portal:grid-cols-[1fr_auto_1fr]">
                         <span className="min-w-[20px] text-xs font-medium text-muted-foreground tabular-nums">
                             {rowNumber}
                         </span>
@@ -270,7 +195,7 @@ export default function UsageIndex({
         },
         {
             header: 'Status',
-            cell: (usage) => getStatusBadge(usage.status),
+            cell: (usage) => <UsageStatusBadge status={usage.status} />,
         },
         {
             header: <span className="sr-only">Aksi</span>,
@@ -309,7 +234,7 @@ export default function UsageIndex({
                                 size="icon"
                                 variant="ghost"
                                 className="size-8 text-muted-foreground hover:text-destructive"
-                                onClick={() => setDeletingUsage(usage)}
+                                onClick={() => deletion.select(usage)}
                                 title={
                                     usage.status === 'VOIDED'
                                         ? 'Hapus Transaksi VOIDED'
@@ -344,7 +269,7 @@ export default function UsageIndex({
                 <PageHeading
                     title="Riwayat Penggunaan"
                     actions={
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             {viewMode === 'table' && (
                                 <Button
                                     asChild
@@ -382,7 +307,7 @@ export default function UsageIndex({
                                     { preserveState: true },
                                 )
                             }
-                            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            className={`flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1.5 text-left text-xs font-semibold transition-colors ${
                                 viewMode === 'table'
                                     ? 'bg-background text-foreground shadow-xs'
                                     : 'text-muted-foreground hover:text-foreground'
@@ -400,7 +325,7 @@ export default function UsageIndex({
                                     { preserveState: true },
                                 )
                             }
-                            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            className={`flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1.5 text-left text-xs font-semibold transition-colors ${
                                 viewMode === 'matrix'
                                     ? 'bg-background text-foreground shadow-xs'
                                     : 'text-muted-foreground hover:text-foreground'
@@ -421,14 +346,15 @@ export default function UsageIndex({
                         />
                     ) : (
                         <div className="py-12 text-center text-sm text-muted-foreground">
-                            Memuat data matriks bulanan...
+                            Pilih laboratorium aktif untuk melihat matriks
+                            bulanan.
                         </div>
                     )
                 ) : (
                     <>
                         <Card>
                             <CardContent className="flex flex-col gap-3 p-3.5 sm:p-4">
-                                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                <div className="grid gap-3 sm:grid-cols-2 @min-[54rem]/portal:grid-cols-4">
                                     <form
                                         className="relative sm:col-span-2"
                                         onSubmit={(e) => {
@@ -492,15 +418,14 @@ export default function UsageIndex({
                                             <SelectItem value="all">
                                                 Semua status
                                             </SelectItem>
-                                            <SelectItem value="DRAFT">
-                                                DRAFT
-                                            </SelectItem>
-                                            <SelectItem value="SUBMITTED">
-                                                SUBMITTED
-                                            </SelectItem>
-                                            <SelectItem value="VOIDED">
-                                                VOIDED
-                                            </SelectItem>
+                                            {usageStatuses.map((status) => (
+                                                <SelectItem
+                                                    key={status}
+                                                    value={status}
+                                                >
+                                                    {status}
+                                                </SelectItem>
+                                            ))}
                                         </SelectContent>
                                     </Select>
                                 </div>
@@ -513,7 +438,7 @@ export default function UsageIndex({
                                                 Rentang:
                                             </span>
                                         </div>
-                                        <div className="flex items-center gap-1.5">
+                                        <div className="grid w-full min-w-0 grid-cols-1 items-center gap-1.5 @min-[26rem]/portal:w-auto @min-[26rem]/portal:grid-cols-[1fr_auto_1fr]">
                                             <Input
                                                 type="date"
                                                 value={dateFrom}
@@ -522,7 +447,7 @@ export default function UsageIndex({
                                                         e.target.value,
                                                     )
                                                 }
-                                                className="h-8 w-[138px] text-xs"
+                                                className="h-10 w-full min-w-0 text-sm @min-[26rem]/portal:w-40"
                                                 aria-label="Dari tanggal"
                                             />
                                             <span className="text-xs text-muted-foreground">
@@ -536,11 +461,11 @@ export default function UsageIndex({
                                                         e.target.value,
                                                     )
                                                 }
-                                                className="h-8 w-[138px] text-xs"
+                                                className="h-10 w-full min-w-0 text-sm @min-[26rem]/portal:w-40"
                                                 aria-label="Sampai tanggal"
                                             />
                                         </div>
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex flex-wrap items-center gap-1">
                                             <Button
                                                 type="button"
                                                 variant="outline"
@@ -581,26 +506,23 @@ export default function UsageIndex({
                         </Card>
 
                         <DataTable
-                            data={usages.data}
+                            data={usages?.data ?? []}
                             columns={columns}
                             keyExtractor={(usage) => usage.id}
-                            paginationLinks={usages.links}
+                            paginationLinks={usages?.links}
                             emptyTitle="Transaksi tidak ditemukan"
                             emptyDescription="Ubah filter pencarian atau catat penggunaan bahan baru."
                         />
 
                         <ConfirmDeleteDialog
-                            open={Boolean(deletingUsage)}
-                            onOpenChange={(v) => !v && setDeletingUsage(null)}
-                            itemName={deletingUsage?.number}
+                            {...deletion.dialog}
+                            itemName={deletion.target?.number}
                             title={
-                                deletingUsage?.status === 'VOIDED'
+                                deletion.target?.status === 'VOIDED'
                                     ? 'Hapus Transaksi VOIDED'
                                     : 'Hapus Draf Penggunaan'
                             }
                             description="Transaksi penggunaan ini akan dihapus permanen beserta seluruh item dan movement stok terkait."
-                            loading={isDeleting}
-                            onConfirm={confirmDelete}
                         />
                     </>
                 )}

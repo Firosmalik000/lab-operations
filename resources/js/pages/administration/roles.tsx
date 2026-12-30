@@ -2,7 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { Pencil, Shield, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
-import { PageHeading } from '@/components/page-heading';
+import { PageHeading } from '@/components/shared/page-heading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { type Column, DataTable } from '@/components/ui/data-table';
@@ -65,7 +65,7 @@ export default function Roles({
         {
             header: 'Role',
             cell: (role) => (
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 wrap-anywhere">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                         {role.name === 'super-admin' ? (
                             <ShieldCheck className="size-4.5" />
@@ -152,7 +152,7 @@ export default function Roles({
                     open={Boolean(selected)}
                     onOpenChange={(value) => !value && setSelected(null)}
                 >
-                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                    <DialogContent className="wrap-anywhere sm:max-w-2xl">
                         <form onSubmit={submit}>
                             <DialogHeader>
                                 <DialogTitle>

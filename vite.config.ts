@@ -41,6 +41,20 @@ export default defineConfig({
             stylesheet: 'resources/css/app.css',
         },
     },
+    build: {
+        rolldownOptions: {
+            output: {
+                codeSplitting: {
+                    groups: [
+                        {
+                            name: 'react-runtime',
+                            test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                        },
+                    ],
+                },
+            },
+        },
+    },
     plugins: [
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.tsx'],
