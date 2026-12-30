@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Mail;
 
 class InvitationMailService
 {
-    public function send(UserInvitation $invitation): void
+    public function send(UserInvitation $invitation, string $rawToken): void
     {
-        Mail::to($invitation->email)->send(new UserInvitationMail($invitation));
+        Mail::to($invitation->email)->send(new UserInvitationMail($invitation, $rawToken));
     }
 }

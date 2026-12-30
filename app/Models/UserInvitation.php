@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
  * @property array<int, int> $laboratory_ids
  * @property int|null $default_laboratory_id
  * @property string $role
- * @property string $token
+ * @property string|null $token_hash
  * @property int|null $invited_by
  * @property Carbon $expires_at
  * @property Carbon|null $accepted_at
@@ -30,7 +30,7 @@ class UserInvitation extends Model
         'laboratory_ids',
         'default_laboratory_id',
         'role',
-        'token',
+        'token_hash',
         'invited_by',
         'expires_at',
         'accepted_at',

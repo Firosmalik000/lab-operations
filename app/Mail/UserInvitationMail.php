@@ -14,7 +14,7 @@ class UserInvitationMail extends Mailable
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public UserInvitation $invitation) {}
+    public function __construct(public UserInvitation $invitation, public string $rawToken) {}
 
     public function envelope(): Envelope
     {
@@ -35,7 +35,7 @@ class UserInvitationMail extends Mailable
             view: 'emails.user-invitation',
             with: [
                 'invitation' => $this->invitation,
-                'acceptUrl' => url(route('invitations.accept', ['token' => $this->invitation->token])),
+                'acceptUrl' => url(route('invitations.accept', ['token' => $this->rawToken])),
                 'appName' => (string) config('app.name', 'Operasional Lab'),
                 'laboratoryNames' => $laboratoryNames,
             ],

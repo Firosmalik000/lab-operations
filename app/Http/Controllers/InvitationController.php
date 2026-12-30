@@ -19,7 +19,7 @@ class InvitationController extends Controller
 {
     public function show(string $token): Response|RedirectResponse
     {
-        $invitation = UserInvitation::where('token', $token)->first();
+        $invitation = UserInvitation::where('token_hash', hash('sha256', $token))->first();
 
         if (! $invitation) {
             return redirect()->route('login')->with('error', 'Tautan undangan tidak valid atau tidak ditemukan.');
@@ -35,7 +35,7 @@ class InvitationController extends Controller
 
         return Inertia::render('auth/accept-invitation', [
             'invitation' => [
-                'token' => $invitation->token,
+                'token' => $token,
                 'name' => $invitation->name,
                 'email' => $invitation->email,
                 'role' => $invitation->role,
@@ -45,25 +45,18 @@ class InvitationController extends Controller
 
     public function store(Request $request, string $token, AuditService $audit): RedirectResponse
     {
-        $invitation = UserInvitation::where('token', $token)->first();
-
-        if (! $invitation || $invitation->isAccepted()) {
-            return redirect()->route('login')->with('error', 'Undangan tidak valid atau sudah digunakan.');
-        }
-
-        if ($invitation->isExpired()) {
-            return redirect()->route('login')->with('error', 'Tautan undangan telah kedaluwarsa.');
-        }
-
-        if (User::where('email', $invitation->email)->exists()) {
-            return redirect()->route('login')->with('error', 'Akun dengan email ini sudah terdaftar. Silakan masuk.');
-        }
-
         $request->validate([
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);
 
-        $user = DB::transaction(function () use ($invitation, $request, $audit): User {
+        $tokenHash = hash('sha256', $token);
+        $user = DB::transaction(function () use ($tokenHash, $request, $audit): ?User {
+            $invitation = UserInvitation::where('token_hash', $tokenHash)->lockForUpdate()->first();
+
+            if (! $invitation || $invitation->isAccepted() || $invitation->isExpired() || User::where('email', $invitation->email)->exists()) {
+                return null;
+            }
+
             $user = User::create([
                 'name' => $invitation->name,
                 'email' => $invitation->email,
@@ -82,7 +75,10 @@ class InvitationController extends Controller
                 $user->laboratories()->sync($invitation->laboratory_ids);
             }
 
-            $invitation->update(['accepted_at' => now()]);
+            $invitation->update([
+                'accepted_at' => now(),
+                'token_hash' => null,
+            ]);
 
             $audit->record('accept-invitation', $user, null, [
                 'email' => $user->email,
@@ -92,6 +88,10 @@ class InvitationController extends Controller
 
             return $user;
         });
+
+        if ($user === null) {
+            return redirect()->route('login')->with('error', 'Undangan tidak valid, kedaluwarsa, atau sudah digunakan.');
+        }
 
         Auth::login($user);
         $request->session()->regenerate();

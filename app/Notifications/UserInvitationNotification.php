@@ -11,7 +11,7 @@ class UserInvitationNotification extends Notification
 {
     use Queueable;
 
-    public function __construct(public UserInvitation $invitation) {}
+    public function __construct(public UserInvitation $invitation, public string $rawToken) {}
 
     /**
      * @return array<int, string>
@@ -23,6 +23,6 @@ class UserInvitationNotification extends Notification
 
     public function toMail(object $notifiable): UserInvitationMail
     {
-        return new UserInvitationMail($this->invitation);
+        return new UserInvitationMail($this->invitation, $this->rawToken);
     }
 }

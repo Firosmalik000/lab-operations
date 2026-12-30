@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 class AuditService
 {
     /** @var array<int, string> */
-    private const SENSITIVE_KEYS = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'token'];
+    private const SENSITIVE_KEYS = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'token', 'token_hash'];
 
     /**
      * @param  array<string|int, mixed>|null  $oldValues

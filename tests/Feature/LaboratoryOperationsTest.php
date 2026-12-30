@@ -402,9 +402,46 @@ class LaboratoryOperationsTest extends TestCase
         $this->assertDatabaseHas('stock_movements', ['id' => $movement->id, 'quantity' => 6, 'notes' => 'Jumlah dikoreksi']);
         $this->assertDatabaseHas('audit_logs', ['entity_type' => 'StockMovement', 'entity_id' => (string) $movement->id, 'action' => 'update']);
 
+        $this->put("/inventory/movements/{$movement->id}", [...$payload, 'type' => 'ADJUSTMENT_OUT', 'notes' => 'Perubahan tipe'])
+            ->assertSessionHasErrors('type');
+        $this->assertDatabaseHas('stock_movements', ['id' => $movement->id, 'type' => 'RECEIVING', 'quantity' => 6]);
+
         $this->delete("/inventory/movements/{$movement->id}")->assertSessionHas('success');
         $this->assertDatabaseMissing('stock_movements', ['id' => $movement->id]);
         $this->assertDatabaseHas('audit_logs', ['entity_type' => 'StockMovement', 'entity_id' => (string) $movement->id, 'action' => 'delete']);
+    }
+
+    public function test_inventory_update_cannot_change_movement_type_without_type_permission(): void
+    {
+        $item = $this->item('MOVEMENT-TYPE-IMMUTABLE', InventoryMode::Stock);
+        $role = Role::create(['name' => 'movement-editor', 'label' => 'Movement Editor']);
+        $role->permissions()->attach(Permission::where('name', 'inventory.update')->firstOrFail());
+        $editor = User::factory()->create(['default_laboratory_id' => $this->laboratory->id]);
+        $editor->roles()->attach($role);
+        $editor->laboratories()->attach($this->laboratory);
+        $movement = StockMovement::create([
+            'item_id' => $item->id,
+            'laboratory_id' => $this->laboratory->id,
+            'type' => 'RECEIVING',
+            'quantity' => 10,
+            'unit_id' => $this->unit->id,
+            'created_by' => $editor->id,
+        ]);
+
+        $this->actingAs($editor)->put("/inventory/movements/{$movement->id}", [
+            'type' => 'ADJUSTMENT_OUT',
+            'item_id' => $item->id,
+            'laboratory_id' => $this->laboratory->id,
+            'unit_id' => $this->unit->id,
+            'quantity' => 5,
+            'notes' => 'Tidak boleh mengubah tipe',
+        ])->assertSessionHasErrors('type');
+
+        $this->assertDatabaseHas('stock_movements', [
+            'id' => $movement->id,
+            'type' => 'RECEIVING',
+            'quantity' => 10,
+        ]);
     }
 
     public function test_current_stock_exposes_item_actions_and_edit_link(): void

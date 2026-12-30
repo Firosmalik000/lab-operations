@@ -48,7 +48,6 @@ class UserAdministrationController extends Controller
                 'is_pending' => $invitation->isPending(),
                 'is_expired' => $invitation->isExpired(),
                 'is_accepted' => $invitation->isAccepted(),
-                'accept_url' => route('invitations.accept', ['token' => $invitation->token]),
                 'expires_at' => $invitation->expires_at->toIso8601String(),
                 'created_at' => $invitation->created_at?->toIso8601String(),
             ]),
@@ -79,18 +78,19 @@ class UserAdministrationController extends Controller
         // Clean up previous pending invitations for the same email
         UserInvitation::where('email', $data['email'])->whereNull('accepted_at')->delete();
 
+        $rawToken = Str::random(64);
         $invitation = UserInvitation::create([
             'email' => $data['email'],
             'name' => $data['name'],
             'laboratory_ids' => array_values(array_map('intval', $data['laboratory_ids'])),
             'default_laboratory_id' => $data['default_laboratory_id'] ? (int) $data['default_laboratory_id'] : null,
             'role' => 'staff',
-            'token' => Str::random(64),
+            'token_hash' => hash('sha256', $rawToken),
             'invited_by' => $request->user()->id,
             'expires_at' => now()->addDays(3),
         ]);
 
-        $mailService->send($invitation);
+        $mailService->send($invitation, $rawToken);
 
         $audit->record('invite', $invitation, null, $invitation->toArray(), $request);
 
@@ -105,12 +105,13 @@ class UserAdministrationController extends Controller
             return back()->with('error', 'Undangan ini sudah diterima oleh user.');
         }
 
+        $rawToken = Str::random(64);
         $invitation->update([
-            'token' => Str::random(64),
+            'token_hash' => hash('sha256', $rawToken),
             'expires_at' => now()->addDays(3),
         ]);
 
-        $mailService->send($invitation);
+        $mailService->send($invitation, $rawToken);
 
         $audit->record('resend-invite', $invitation, null, $invitation->toArray(), $request);
 

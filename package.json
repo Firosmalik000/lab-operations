@@ -51,7 +51,7 @@
     },
     "devDependencies": {
         "@types/node": "^22.13.5",
-        "vite-plus": "0.3.0"
+        "vite-plus": "^1.12.0"
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1",

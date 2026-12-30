@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\InventoryMode;
 use App\Enums\MaterialUsageStatus;
 use App\Mail\UserInvitationMail;
+use App\Models\AuditLog;
 use App\Models\Item;
 use App\Models\ItemCategory;
 use App\Models\ItemType;
@@ -17,6 +18,7 @@ use App\Models\UserInvitation;
 use Database\Seeders\AuthorizationSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class UserInvitationTest extends TestCase
@@ -68,83 +70,95 @@ class UserInvitationTest extends TestCase
             'accepted_at' => null,
         ]);
 
+        $this->assertArrayNotHasKey('token_hash', AuditLog::latest('id')->firstOrFail()->new_values);
+
         Mail::assertSent(UserInvitationMail::class, function (UserInvitationMail $mail): bool {
             return $mail->hasTo('budi@lab.id')
                 && $mail->invitation->name === 'Budi Santoso';
         });
     }
 
+    public function test_invitation_tokens_are_hashed_at_rest(): void
+    {
+        $this->assertTrue(Schema::hasColumn('user_invitations', 'token_hash'));
+        $this->assertFalse(Schema::hasColumn('user_invitations', 'token'));
+    }
+
     public function test_user_invitation_mail_renders_properly(): void
     {
+        $rawToken = 'ratna-token-789';
         $invitation = UserInvitation::create([
             'email' => 'ratna@lab.id',
             'name' => 'Ratna Sari',
             'role' => 'staff',
             'laboratory_ids' => [$this->laboratory->id],
             'default_laboratory_id' => $this->laboratory->id,
-            'token' => 'ratna-token-789',
+            'token_hash' => hash('sha256', $rawToken),
             'invited_by' => $this->admin->id,
             'expires_at' => now()->addDays(3),
         ]);
 
-        $mail = new UserInvitationMail($invitation);
+        $mail = new UserInvitationMail($invitation, $rawToken);
         $mail->assertHasSubject('Undangan Bergabung ke Sistem Operasional Lab - '.config('app.name'));
         $mail->assertSeeInHtml('Undangan Bergabung');
         $mail->assertSeeInHtml('Ratna Sari');
         $mail->assertSeeInHtml('ratna@lab.id');
         $mail->assertSeeInHtml('Aktivasi Akun & Buat Kata Sandi');
-        $mail->assertSeeInHtml($invitation->token);
+        $mail->assertSeeInHtml($rawToken);
     }
 
     public function test_invited_user_can_view_invitation_page_with_valid_token(): void
     {
+        $rawToken = 'valid-test-token-12345';
         $invitation = UserInvitation::create([
             'email' => 'ani@lab.id',
             'name' => 'Ani Wijaya',
             'role' => 'staff',
             'laboratory_ids' => [$this->laboratory->id],
             'default_laboratory_id' => $this->laboratory->id,
-            'token' => 'valid-test-token-12345',
+            'token_hash' => hash('sha256', $rawToken),
             'invited_by' => $this->admin->id,
             'expires_at' => now()->addDays(3),
         ]);
 
-        $response = $this->get("/invitations/{$invitation->token}");
+        $response = $this->get("/invitations/{$rawToken}");
         $response->assertOk();
     }
 
     public function test_invited_user_cannot_view_expired_invitation(): void
     {
+        $rawToken = 'expired-token-123';
         $invitation = UserInvitation::create([
             'email' => 'ani@lab.id',
             'name' => 'Ani Wijaya',
             'role' => 'staff',
             'laboratory_ids' => [$this->laboratory->id],
             'default_laboratory_id' => $this->laboratory->id,
-            'token' => 'expired-token-123',
+            'token_hash' => hash('sha256', $rawToken),
             'invited_by' => $this->admin->id,
             'expires_at' => now()->subDay(),
         ]);
 
-        $response = $this->get("/invitations/{$invitation->token}");
+        $response = $this->get("/invitations/{$rawToken}");
         $response->assertRedirect('/login');
         $response->assertSessionHas('error');
     }
 
     public function test_invited_user_can_set_password_and_is_assigned_staff_role(): void
     {
+        $rawToken = 'joko-token-456';
         $invitation = UserInvitation::create([
             'email' => 'joko@lab.id',
             'name' => 'Joko Susilo',
             'role' => 'staff',
             'laboratory_ids' => [$this->laboratory->id],
             'default_laboratory_id' => $this->laboratory->id,
-            'token' => 'joko-token-456',
+            'token_hash' => hash('sha256', $rawToken),
             'invited_by' => $this->admin->id,
             'expires_at' => now()->addDays(3),
         ]);
 
-        $response = $this->post("/invitations/{$invitation->token}", [
+        $response = $this->post("/invitations/{$rawToken}", [
             'password' => 'SecurePass123!',
             'password_confirmation' => 'SecurePass123!',
         ]);
@@ -160,18 +174,25 @@ class UserInvitationTest extends TestCase
 
         $invitation->refresh();
         $this->assertNotNull($invitation->accepted_at);
+        $this->assertNull($invitation->token_hash);
+
+        $this->post("/invitations/{$rawToken}", [
+            'password' => 'AnotherSecurePass123!',
+            'password_confirmation' => 'AnotherSecurePass123!',
+        ])->assertRedirect('/login');
     }
 
     public function test_admin_can_resend_invitation(): void
     {
         Mail::fake();
 
+        $oldToken = 'old-token';
         $invitation = UserInvitation::create([
             'email' => 'dewi@lab.id',
             'name' => 'Dewi Lestari',
             'role' => 'staff',
             'laboratory_ids' => [$this->laboratory->id],
-            'token' => 'old-token',
+            'token_hash' => hash('sha256', $oldToken),
             'invited_by' => $this->admin->id,
             'expires_at' => now()->subHour(),
         ]);
@@ -180,7 +201,7 @@ class UserInvitationTest extends TestCase
 
         $response->assertRedirect();
         $invitation->refresh();
-        $this->assertNotEquals('old-token', $invitation->token);
+        $this->assertNotEquals(hash('sha256', $oldToken), $invitation->token_hash);
         $this->assertTrue($invitation->expires_at->isFuture());
 
         Mail::assertSent(UserInvitationMail::class, function (UserInvitationMail $mail): bool {
@@ -190,12 +211,13 @@ class UserInvitationTest extends TestCase
 
     public function test_admin_can_cancel_invitation(): void
     {
+        $rawToken = 'token-to-delete';
         $invitation = UserInvitation::create([
             'email' => 'batal@lab.id',
             'name' => 'User Batal',
             'role' => 'staff',
             'laboratory_ids' => [$this->laboratory->id],
-            'token' => 'token-to-delete',
+            'token_hash' => hash('sha256', $rawToken),
             'invited_by' => $this->admin->id,
             'expires_at' => now()->addDays(1),
         ]);

@@ -1,8 +1,6 @@
 import { useConfirmDelete } from '@/hooks/use-confirm-delete';
 import { Head, router } from '@inertiajs/react';
 import {
-    Check,
-    Copy,
     Mail,
     Pencil,
     Plus,
@@ -10,7 +8,6 @@ import {
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 
 import { ConfirmDeleteDialog } from '@/components/shared/confirm-delete-dialog';
 import { PageHeading } from '@/components/shared/page-heading';
@@ -41,7 +38,6 @@ type Invitation = {
     is_pending: boolean;
     is_expired: boolean;
     is_accepted: boolean;
-    accept_url: string;
     expires_at: string;
     created_at: string;
 };
@@ -71,15 +67,6 @@ export default function Users({
         (item) => `/administration/invitations/${item.id}`,
     );
     const [resendingId, setResendingId] = useState<number | null>(null);
-    const [copiedId, setCopiedId] = useState<number | null>(null);
-
-    const handleCopyLink = (invitation: Invitation) => {
-        void navigator.clipboard.writeText(invitation.accept_url);
-        setCopiedId(invitation.id);
-        toast.success('Tautan aktivasi berhasil disalin ke clipboard');
-        setTimeout(() => setCopiedId(null), 2500);
-    };
-
     const handleResend = (invitation: Invitation) => {
         setResendingId(invitation.id);
         router.post(
@@ -251,19 +238,6 @@ export default function Users({
                 <div className="flex flex-wrap items-center justify-end gap-1">
                     {can.manage && (
                         <>
-                            <Button
-                                size="icon"
-                                variant="ghost"
-                                className="size-8 text-muted-foreground hover:text-foreground"
-                                onClick={() => handleCopyLink(inv)}
-                                title="Salin Tautan Aktivasi"
-                            >
-                                {copiedId === inv.id ? (
-                                    <Check className="size-3.5 text-green-600" />
-                                ) : (
-                                    <Copy className="size-3.5" />
-                                )}
-                            </Button>
                             <Button
                                 size="icon"
                                 variant="ghost"
